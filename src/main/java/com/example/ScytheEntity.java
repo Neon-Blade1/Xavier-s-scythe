@@ -1,5 +1,6 @@
 package com.example;
 
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -37,6 +38,10 @@ public class ScytheEntity extends Projectile {
         setPos(owner.getX(), owner.getEyeY() - 0.15D, owner.getZ());
         this.renderStack = stack.copy();
         this.returnSlot = returnSlot;
+    }
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
     }
 
     public ItemStack getRenderStack() {
