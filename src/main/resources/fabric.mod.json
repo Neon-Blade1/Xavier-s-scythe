@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "soulscythe",
+  "version": "1.0.0",
+  "name": "Xaviers's scythe",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.example.SoulScytheMod"
+    ],
+    "client": [
+      "com.example.SoulScytheClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "~26.2",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
