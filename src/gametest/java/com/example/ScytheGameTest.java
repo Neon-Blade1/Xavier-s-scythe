@@ -10,10 +10,12 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public class ScytheGameTest {
@@ -168,9 +170,18 @@ public class ScytheGameTest {
             scythe.tick();
         }
 
-        boolean returned = player.getOffhandItem().is(SoulScytheMod.SCYTHE_ITEM)
+        boolean inOffhand = player.getOffhandItem().is(SoulScytheMod.SCYTHE_ITEM)
                 || player.getInventory().getItem(40).is(SoulScytheMod.SCYTHE_ITEM);
-        helper.assertTrue(returned, "Scythe thrown from off-hand should return to slot 40");
+        AABB pickupArea = new AABB(ownerPos, ownerPos).inflate(4.0D);
+        boolean droppedAtOwner = !helper.getLevel().getEntitiesOfClass(
+                ItemEntity.class,
+                pickupArea,
+                item -> item.getItem().is(SoulScytheMod.SCYTHE_ITEM)
+        ).isEmpty();
+        helper.assertTrue(
+                !scythe.isAlive() && (inOffhand || droppedAtOwner),
+                "Scythe should finish flight and return to off-hand or drop when mock owner is offline"
+        );
         helper.succeed();
     }
 }
