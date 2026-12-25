@@ -94,20 +94,37 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
             return;
         }
 
-        // Over-the-shoulder rest (swing = 0) blended into horizontal reaping slash (swing = 1)
+        // Walk cycle synced to vanilla leg phase (exaggerated weight & sway)
+        float move = Mth.clamp(state.walkAnimationSpeed, 0.0F, 1.0F);
+        float stride = Mth.cos(state.walkAnimationPos * 0.6662F) * move;
+        float bob = Mth.abs(Mth.sin(state.walkAnimationPos * 0.6662F)) * move;
+
+        float walkBodyYaw = -0.22F + stride * 0.22F;
+        float walkBodyPitch = move * 0.20F + bob * 0.08F;
+
+        float walkRightX = -2.25F + move * 0.24F + bob * 0.22F;
+        float walkRightY = -0.25F - stride * 0.14F;
+        float walkRightZ = 0.35F + bob * 0.14F;
+
+        float walkLeftX = 0.25F - stride * 0.95F;
+        float walkLeftY = 0.15F;
+        float walkLeftZ = -0.32F - move * 0.12F;
+
+        // Blend walk/idle smoothly into the horizontal reaping slash when attacking
         float t = Mth.clamp(state.attackTime, 0.0F, 1.0F);
         float swing = Mth.sin(Mth.sqrt(t) * Mth.PI);
 
-        float bodyYaw = Mth.lerp(swing, -0.22F, 0.55F);
+        float bodyYaw = Mth.lerp(swing, walkBodyYaw, 0.55F);
         this.body.yRot = bodyYaw;
+        this.body.xRot = Mth.lerp(swing, walkBodyPitch, 0.08F);
         this.head.yRot -= bodyYaw;
 
-        this.rightArm.xRot = Mth.lerp(swing, -2.25F, -1.35F);
-        this.rightArm.yRot = Mth.lerp(swing, -0.25F, 0.85F);
-        this.rightArm.zRot = Mth.lerp(swing, 0.35F, -0.65F);
+        this.rightArm.xRot = Mth.lerp(swing, walkRightX, -1.35F);
+        this.rightArm.yRot = Mth.lerp(swing, walkRightY, 0.85F);
+        this.rightArm.zRot = Mth.lerp(swing, walkRightZ, -0.65F);
 
-        this.leftArm.xRot = Mth.lerp(swing, 0.25F, 0.55F);
-        this.leftArm.yRot = Mth.lerp(swing, 0.15F, -0.35F);
-        this.leftArm.zRot = Mth.lerp(swing, -0.32F, -0.55F);
+        this.leftArm.xRot = Mth.lerp(swing, walkLeftX, 0.55F);
+        this.leftArm.yRot = Mth.lerp(swing, walkLeftY, -0.35F);
+        this.leftArm.zRot = Mth.lerp(swing, walkLeftZ, -0.55F);
     }
 }
