@@ -1,0 +1,5 @@
+name: SoulScythe
+version: '1.0.0'
+main: com.example.SoulScythePlugin
+api-version: '1.21'
+description: Xavier's Scythe boomerang, held 25%-infected buffs, and back sheath plugin
