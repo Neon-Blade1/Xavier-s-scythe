@@ -2,7 +2,9 @@ package com.example;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -12,6 +14,12 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 
 public class ScytheGameTest {
+    @SuppressWarnings("unchecked")
+    private static EntityType<Zombie> zombieType() {
+        return (EntityType<Zombie>) BuiltInRegistries.ENTITY_TYPE
+                .getValue(Identifier.withDefaultNamespace("zombie"));
+    }
+
     @GameTest
     public void testHeldInfectedBuffs(GameTestHelper helper) {
         Player player = helper.makeMockPlayer(GameType.SURVIVAL);
@@ -30,7 +38,7 @@ public class ScytheGameTest {
         Player player = helper.makeMockPlayer(GameType.SURVIVAL);
         player.setHealth(10.0F);
 
-        Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(1, 2, 1));
+        Zombie zombie = helper.spawnWithNoFreeWill(zombieType(), new BlockPos(1, 2, 1));
         ScytheItem.applyUndeadStun(zombie);
         helper.assertTrue(zombie.hasEffect(MobEffects.SLOWNESS), "Undead target should receive Slowness stun");
 
