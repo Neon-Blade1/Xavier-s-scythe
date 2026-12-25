@@ -5,6 +5,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -22,15 +23,20 @@ public class ScytheGameTest {
     }
 
     @GameTest
-    public void testHeldInfectedBuffs(GameTestHelper helper) {
+    public void testHeldBuffsRefreshWithoutResettingTimer(GameTestHelper helper) {
         Player player = helper.makeMockPlayer(GameType.SURVIVAL);
         ItemStack scythe = new ItemStack(SoulScytheMod.SCYTHE_ITEM);
 
         SoulScytheMod.SCYTHE_ITEM.inventoryTick(scythe, helper.getLevel(), player, EquipmentSlot.MAINHAND);
-
         helper.assertTrue(player.hasEffect(MobEffects.REGENERATION), "Holding scythe should grant Regeneration");
         helper.assertTrue(player.hasEffect(MobEffects.RESISTANCE), "Holding scythe should grant Resistance");
         helper.assertTrue(player.hasEffect(MobEffects.STRENGTH), "Holding scythe should grant Strength");
+
+        player.removeEffect(MobEffects.REGENERATION);
+        player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 80, 0, true, false, true));
+        SoulScytheMod.SCYTHE_ITEM.inventoryTick(scythe, helper.getLevel(), player, EquipmentSlot.OFFHAND);
+        int duration = player.getEffect(MobEffects.REGENERATION).getDuration();
+        helper.assertTrue(duration == 80, "Regeneration timer should not reset above refresh threshold");
         helper.succeed();
     }
 
@@ -43,13 +49,11 @@ public class ScytheGameTest {
         ScytheItem.applyUndeadStun(zombie);
         helper.assertTrue(zombie.hasEffect(MobEffects.SLOWNESS), "Undead target should receive Slowness stun");
 
-        // Melee kill should NOT heal the player
         zombie.setHealth(1.0F);
         zombie.hurtServer(helper.getLevel(), player.damageSources().playerAttack(player), 20.0F);
         SoulScytheMod.SCYTHE_ITEM.hurtEnemy(new ItemStack(SoulScytheMod.SCYTHE_ITEM), zombie, player);
         helper.assertTrue(player.getHealth() == 10.0F, "Melee kill should not trigger kill heal");
 
-        // Thrown kill reward heals 2.0F (1 heart)
         ScytheItem.rewardKillHeal(player);
         helper.assertTrue(player.getHealth() == 12.0F, "Thrown kill reward should heal 1 heart (2.0F)");
         helper.succeed();
@@ -69,14 +73,38 @@ public class ScytheGameTest {
     }
 
     @GameTest
-    public void testThrownScytheBurnStunAndKillHeal(GameTestHelper helper) {
+    public void testThrownScytheSurvivorPullAndBurn(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        Vec3 ownerPos = helper.absoluteVec(new Vec3(1.5D, 2.0D, 1.5D));
+        player.setPos(ownerPos.x, ownerPos.y, ownerPos.z);
+
+        Zombie zombie = helper.spawnWithNoFreeWill(zombieType(), new BlockPos(4, 2, 1));
+        zombie.setHealth(20.0F);
+
+        ItemStack thrownStack = new ItemStack(SoulScytheMod.SCYTHE_ITEM);
+        ScytheEntity scythe = new ScytheEntity(helper.getLevel(), player, thrownStack, 0);
+        Vec3 zombieCenter = zombie.position().add(0.0D, 0.9D, 0.0D);
+        scythe.setPos(zombieCenter.x, zombieCenter.y, zombieCenter.z);
+        scythe.setDeltaMovement(0.5D, 0.0D, 0.0D);
+        helper.getLevel().addFreshEntity(scythe);
+
+        scythe.tick();
+
+        helper.assertTrue(zombie.isAlive(), "20 HP zombie should survive a 6.0F thrown hit");
+        helper.assertTrue(zombie.getRemainingFireTicks() > 0, "Surviving target should be ignited");
+        helper.assertTrue(zombie.hasEffect(MobEffects.SLOWNESS), "Surviving undead target should be stunned");
+        helper.succeed();
+    }
+
+    @GameTest
+    public void testThrownScytheKillHealsOwner(GameTestHelper helper) {
         Player player = helper.makeMockPlayer(GameType.SURVIVAL);
         Vec3 ownerPos = helper.absoluteVec(new Vec3(1.5D, 2.0D, 1.5D));
         player.setPos(ownerPos.x, ownerPos.y, ownerPos.z);
         player.setHealth(10.0F);
 
         Zombie zombie = helper.spawnWithNoFreeWill(zombieType(), new BlockPos(3, 2, 1));
-        zombie.setHealth(4.0F); // Low enough for 6.0F thrown hit to kill
+        zombie.setHealth(4.0F);
 
         ItemStack thrownStack = new ItemStack(SoulScytheMod.SCYTHE_ITEM);
         ScytheEntity scythe = new ScytheEntity(helper.getLevel(), player, thrownStack, 0);
@@ -88,8 +116,53 @@ public class ScytheGameTest {
         scythe.tick();
 
         helper.assertTrue(!zombie.isAlive(), "Thrown scythe should kill a 4 HP zombie");
-        helper.assertTrue(zombie.getRemainingFireTicks() > 0, "Thrown scythe should ignite hit targets");
         helper.assertTrue(player.getHealth() == 12.0F, "Thrown kill should heal owner by 1 heart (2.0F)");
+        helper.succeed();
+    }
+
+    @GameTest
+    public void testThrownScythePullsTargetTowardOwner(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        Vec3 ownerPos = helper.absoluteVec(new Vec3(1.5D, 2.0D, 1.5D));
+        player.setPos(ownerPos.x, ownerPos.y, ownerPos.z);
+
+        // Use a non-undead target (pig) so undead stun doesn't zero horizontal velocity
+        var pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(5, 2, 1));
+        pig.setHealth(20.0F);
+
+        ItemStack thrownStack = new ItemStack(SoulScytheMod.SCYTHE_ITEM);
+        ScytheEntity scythe = new ScytheEntity(helper.getLevel(), player, thrownStack, 0);
+        Vec3 pigCenter = pig.position().add(0.0D, 0.5D, 0.0D);
+        scythe.setPos(pigCenter.x, pigCenter.y, pigCenter.z);
+        scythe.setDeltaMovement(0.5D, 0.0D, 0.0D);
+        helper.getLevel().addFreshEntity(scythe);
+
+        scythe.tick();
+
+        helper.assertTrue(Double.compare(pig.getDeltaMovement().x, 0.0D) == -1, "Living target should be pulled toward owner");
+        helper.succeed();
+    }
+
+    @GameTest
+    public void testThrownScytheReturnsToOffhandSlot(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        Vec3 ownerPos = helper.absoluteVec(new Vec3(2.0D, 2.0D, 2.0D));
+        player.setPos(ownerPos.x, ownerPos.y, ownerPos.z);
+
+        ItemStack thrownStack = new ItemStack(SoulScytheMod.SCYTHE_ITEM);
+        ScytheEntity scythe = new ScytheEntity(helper.getLevel(), player, thrownStack, 40);
+        Vec3 eye = player.getEyePosition();
+        scythe.setPos(eye.x, eye.y, eye.z);
+        helper.getLevel().addFreshEntity(scythe);
+
+        for (int i = 0; i < 16; i++) {
+            if (!scythe.isAlive()) {
+                break;
+            }
+            scythe.tick();
+        }
+
+        helper.assertTrue(player.getOffhandItem().is(SoulScytheMod.SCYTHE_ITEM), "Scythe thrown from off-hand should return to slot 40");
         helper.succeed();
     }
 }
