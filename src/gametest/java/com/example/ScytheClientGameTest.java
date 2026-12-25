@@ -46,7 +46,7 @@ public class ScytheClientGameTest implements FabricClientGameTest {
             singleplayer.getServer().runCommand("item replace entity @p hotbar.0 with soulscythe:xaviers_scythe 1");
             singleplayer.getServer().runCommand("item replace entity @p hotbar.1 with minecraft:air");
             context.waitTicks(6);
-            context.getInput().holdKeyFor(client -> client.options.keyUse, 2);
+            context.getInput().holdKeyFor(options -> options.keyUse, 2);
             context.waitTicks(4);
             context.takeScreenshot("05-scythe-thrown-midflight");
         }
