@@ -3,34 +3,19 @@ package com.example;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import org.bukkit.Bukkit;
-import org.bukkit.Location;
-import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
-import org.bukkit.Particle;
-import org.bukkit.Sound;
-import org.bukkit.Tag;
-import org.bukkit.World;
+import org.bukkit.*;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Display;
-import org.bukkit.entity.Entity;
-import org.bukkit.entity.ItemDisplay;
-import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Player;
+import org.bukkit.entity.*;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.inventory.EquipmentSlot;
-import org.bukkit.inventory.EquipmentSlotGroup;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.PlayerInventory;
-import org.bukkit.inventory.ShapedRecipe;
+import org.bukkit.inventory.*;
 import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
@@ -43,50 +28,31 @@ import org.bukkit.util.Vector;
 import org.joml.AxisAngle4f;
 import org.joml.Vector3f;
 
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
 public final class SoulScythePlugin extends JavaPlugin implements Listener {
-    private static final int COOLDOWN_TICKS = 100;
-    private static final int UNDEAD_STUN_TICKS = 30;
-    private static final int HELD_BUFF_TICKS = 100;
-    private static final int HELD_BUFF_REFRESH_AT = 55;
-    private static final int OUTBOUND_TICKS = 14;
-    private static final int MAX_FLIGHT_TICKS = 60;
-    private static final int MAX_DURABILITY = 2031;
-    private static final double THROWN_DAMAGE = 6.0D;
-    private static final int BURN_TICKS = 60;
-    private static final double KILL_HEAL_AMOUNT = 2.0D;
-
-    private NamespacedKey scytheKey;
-    private NamespacedKey damageKey;
-    private NamespacedKey speedKey;
-    private NamespacedKey recipeKey;
-    private NamespacedKey modelKey;
-
+    private NamespacedKey scytheKey, damageKey, speedKey, recipeKey, modelKey;
     private final Map<UUID, ItemDisplay> backDisplays = new HashMap<>();
 
     @Override
     public void onEnable() {
-        this.scytheKey = new NamespacedKey(this, "xaviers_scythe");
-        this.damageKey = new NamespacedKey(this, "attack_damage");
-        this.speedKey = new NamespacedKey(this, "attack_speed");
-        this.recipeKey = new NamespacedKey(this, "xaviers_scythe_recipe");
-        this.modelKey = new NamespacedKey("soulscythe", "xaviers_scythe");
-
-        registerRecipe();
+        scytheKey = new NamespacedKey(this, "xaviers_scythe");
+        damageKey = new NamespacedKey(this, "attack_damage");
+        speedKey = new NamespacedKey(this, "attack_speed");
+        recipeKey = new NamespacedKey(this, "xaviers_scythe_recipe");
+        modelKey = new NamespacedKey("soulscythe", "xaviers_scythe");
+        ShapedRecipe r = new ShapedRecipe(recipeKey, createScythe()).shape("III", "RS/", "  /");
+        r.setIngredient('I', Material.IRON_INGOT);
+        r.setIngredient('R', Material.REDSTONE);
+        r.setIngredient('S', Material.STRING);
+        r.setIngredient('/', Material.STICK);
+        Bukkit.addRecipe(r);
         Bukkit.getPluginManager().registerEvents(this, this);
-
         new BukkitRunnable() {
-            @Override
-            public void run() {
-                for (Player player : Bukkit.getOnlinePlayers()) {
-                    tickHeldBuffs(player);
-                    updateBackSheath(player);
+            @Override public void run() {
+                for (Player p : Bukkit.getOnlinePlayers()) {
+                    tickBuffs(p);
+                    syncBack(p);
                 }
             }
         }.runTaskTimer(this, 1L, 1L);
@@ -94,158 +60,130 @@ public final class SoulScythePlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
-        for (ItemDisplay display : backDisplays.values()) {
-            if (display.isValid()) {
-                display.remove();
-            }
-        }
+        backDisplays.values().forEach(d -> { if (d.isValid()) d.remove(); });
         backDisplays.clear();
     }
 
     public ItemStack createScythe() {
-        ItemStack stack = new ItemStack(Material.IRON_HOE);
-        ItemMeta meta = stack.getItemMeta();
-        meta.displayName(Component.text("Xavier's Scythe", NamedTextColor.WHITE)
-                .decoration(TextDecoration.ITALIC, false));
-        meta.lore(List.of(
-                Component.text(
-                        "Throw: 2.0-block sweep, pulls & burns, heals 1 heart on kill | Held: Regen, Resistance & Strength",
-                        NamedTextColor.AQUA
-                ).decoration(TextDecoration.ITALIC, false)
-        ));
-        meta.setMaxStackSize(1);
-        meta.setItemModel(modelKey);
-        if (meta instanceof Damageable damageable) {
-            damageable.setMaxDamage(MAX_DURABILITY);
-        }
-        meta.addAttributeModifier(
-                Attribute.ATTACK_DAMAGE,
-                new AttributeModifier(damageKey, 10.0D, AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.MAINHAND)
-        );
-        meta.addAttributeModifier(
-                Attribute.ATTACK_SPEED,
-                new AttributeModifier(speedKey, -2.7D, AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.MAINHAND)
-        );
-        meta.getPersistentDataContainer().set(scytheKey, PersistentDataType.BYTE, (byte) 1);
-        stack.setItemMeta(meta);
-        return stack;
+        ItemStack s = new ItemStack(Material.IRON_HOE);
+        ItemMeta m = s.getItemMeta();
+        m.displayName(Component.text("Xavier's Scythe", NamedTextColor.WHITE).decoration(TextDecoration.ITALIC, false));
+        m.lore(List.of(Component.text("Throw: 2.0-block sweep, pulls & burns, heals 1 heart on kill | Held: Regen, Resistance & Strength", NamedTextColor.AQUA).decoration(TextDecoration.ITALIC, false)));
+        m.setMaxStackSize(1);
+        m.setItemModel(modelKey);
+        if (m instanceof Damageable d) d.setMaxDamage(2031);
+        m.addAttributeModifier(Attribute.ATTACK_DAMAGE, new AttributeModifier(damageKey, 10.0, AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.MAINHAND));
+        m.addAttributeModifier(Attribute.ATTACK_SPEED, new AttributeModifier(speedKey, -2.7, AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.MAINHAND));
+        m.getPersistentDataContainer().set(scytheKey, PersistentDataType.BYTE, (byte) 1);
+        s.setItemMeta(m);
+        return s;
     }
 
-    private boolean isScythe(ItemStack stack) {
-        if (stack == null || stack.getType().isAir() || !stack.hasItemMeta()) {
-            return false;
-        }
-        return stack.getItemMeta().getPersistentDataContainer().has(scytheKey, PersistentDataType.BYTE);
+    private boolean isScythe(ItemStack s) {
+        return s != null && !s.getType().isAir() && s.hasItemMeta() && s.getItemMeta().getPersistentDataContainer().has(scytheKey, PersistentDataType.BYTE);
     }
 
-    private void registerRecipe() {
-        ShapedRecipe recipe = new ShapedRecipe(recipeKey, createScythe());
-        recipe.shape("III", "RS/", "  /");
-        recipe.setIngredient('I', Material.IRON_INGOT);
-        recipe.setIngredient('R', Material.REDSTONE);
-        recipe.setIngredient('S', Material.STRING);
-        recipe.setIngredient('/', Material.STICK);
-        Bukkit.addRecipe(recipe);
-    }
-
-    private void refreshHeldBuff(Player player, PotionEffectType type) {
-        PotionEffect current = player.getPotionEffect(type);
-        if (current == null || current.getDuration() <= HELD_BUFF_REFRESH_AT) {
-            player.addPotionEffect(new PotionEffect(type, HELD_BUFF_TICKS, 0, true, false, true));
+    private void tickBuffs(Player p) {
+        PlayerInventory inv = p.getInventory();
+        if (!isScythe(inv.getItemInMainHand()) && !isScythe(inv.getItemInOffHand())) return;
+        for (PotionEffectType t : List.of(PotionEffectType.REGENERATION, PotionEffectType.RESISTANCE, PotionEffectType.STRENGTH)) {
+            PotionEffect cur = p.getPotionEffect(t);
+            if (cur == null || cur.getDuration() <= 55) p.addPotionEffect(new PotionEffect(t, 100, 0, true, false, true));
         }
     }
 
-    private void tickHeldBuffs(Player player) {
-        PlayerInventory inv = player.getInventory();
-        if (isScythe(inv.getItemInMainHand()) || isScythe(inv.getItemInOffHand())) {
-            refreshHeldBuff(player, PotionEffectType.REGENERATION);
-            refreshHeldBuff(player, PotionEffectType.RESISTANCE);
-            refreshHeldBuff(player, PotionEffectType.STRENGTH);
+    private void syncBack(Player p) {
+        PlayerInventory inv = p.getInventory();
+        ItemStack found = null;
+        if (!isScythe(inv.getItemInMainHand()) && !isScythe(inv.getItemInOffHand())) {
+            for (int i = 0; i < 36; i++) if (isScythe(inv.getItem(i))) { found = inv.getItem(i); break; }
         }
-    }
-
-    private ItemStack findSheathedScythe(Player player) {
-        PlayerInventory inv = player.getInventory();
-        if (isScythe(inv.getItemInMainHand()) || isScythe(inv.getItemInOffHand())) {
-            return null;
-        }
-        for (int slot = 0; slot < 36; slot++) {
-            ItemStack item = inv.getItem(slot);
-            if (isScythe(item)) {
-                return item;
-            }
-        }
-        return null;
-    }
-
-    private void updateBackSheath(Player player) {
-        ItemStack sheathed = findSheathedScythe(player);
-        ItemDisplay existing = backDisplays.get(player.getUniqueId());
-        if (sheathed == null || player.isDead()) {
-            if (existing != null) {
-                existing.remove();
-                backDisplays.remove(player.getUniqueId());
-            }
+        ItemDisplay d = backDisplays.get(p.getUniqueId());
+        if (found == null || p.isDead()) {
+            if (d != null) { d.remove(); backDisplays.remove(p.getUniqueId()); }
             return;
         }
-
-        if (existing == null || !existing.isValid()) {
-            ItemDisplay display = player.getWorld().spawn(player.getLocation(), ItemDisplay.class, spawned -> {
-                spawned.setItemStack(sheathed.clone());
-                spawned.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
-                spawned.setBillboard(Display.Billboard.FIXED);
-                spawned.setPersistent(false);
-                spawned.setTransformation(new Transformation(
-                        new Vector3f(-0.12F, -0.55F, -0.22F),
-                        new AxisAngle4f((float) Math.toRadians(-110.48F), 1.0F, 0.0F, 0.0F),
-                        new Vector3f(1.35F, 1.35F, 1.35F),
-                        new AxisAngle4f((float) Math.toRadians(179.97F), 0.0F, 0.0F, 1.0F)
-                ));
+        if (d == null || !d.isValid()) {
+            ItemStack item = found.clone();
+            d = p.getWorld().spawn(p.getLocation(), ItemDisplay.class, e -> {
+                e.setItemStack(item);
+                e.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
+                e.setBillboard(Display.Billboard.FIXED);
+                e.setPersistent(false);
+                e.setTransformation(new Transformation(new Vector3f(-0.12F, -0.55F, -0.22F), new AxisAngle4f((float) Math.toRadians(-110.48), 1, 0, 0), new Vector3f(1.35F), new AxisAngle4f((float) Math.toRadians(179.97), 0, 0, 1)));
             });
-            player.addPassenger(display);
-            backDisplays.put(player.getUniqueId(), display);
-            existing = display;
+            p.addPassenger(d);
+            backDisplays.put(p.getUniqueId(), d);
         }
-        existing.setRotation(player.getBodyYaw(), 0.0F);
+        d.setRotation(p.getBodyYaw(), 0F);
     }
 
-    private void applyUndeadStun(LivingEntity target) {
-        if (!target.isDead() && Tag.ENTITY_TYPES_SENSITIVE_TO_SMITE.isTagged(target.getType())) {
-            target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, UNDEAD_STUN_TICKS, 6, false, true, true));
-            Vector v = target.getVelocity();
-            target.setVelocity(new Vector(0.0D, v.getY(), 0.0D));
+    private void stunUndead(LivingEntity t) {
+        if (!t.isDead() && Tag.ENTITY_TYPES_SENSITIVE_TO_SMITE.isTagged(t.getType())) {
+            t.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 30, 6, false, true, true));
+            t.setVelocity(new Vector(0, t.getVelocity().getY(), 0));
         }
-    }
-
-    private ItemStack damageOneDurability(ItemStack stack) {
-        ItemStack copy = stack.clone();
-        if (copy.getItemMeta() instanceof Damageable damageable) {
-            int nextDamage = damageable.getDamage() + 1;
-            int max = damageable.hasMaxDamage() ? damageable.getMaxDamage() : MAX_DURABILITY;
-            if (nextDamage >= max) {
-                return null;
-            }
-            damageable.setDamage(nextDamage);
-            copy.setItemMeta(damageable);
-        }
-        return copy;
     }
 
     @EventHandler
-    public void onMeleeHit(EntityDamageByEntityEvent event) {
-        if (!(event.getDamager() instanceof Player player)
-                || !(event.getEntity() instanceof LivingEntity target)) {
-            return;
+    public void onHit(EntityDamageByEntityEvent e) {
+        if (!(e.getDamager() instanceof Player p) || !(e.getEntity() instanceof LivingEntity t) || !isScythe(p.getInventory().getItemInMainHand())) return;
+        if (p.getFallDistance() > 0 && !p.isOnGround() && !p.isClimbing() && !p.isInWater() && !p.isInsideVehicle() && !p.isSprinting()) e.setDamage(e.getDamage() + 1.5);
+        Bukkit.getScheduler().runTask(this, () -> stunUndead(t));
+    }
+
+    @EventHandler
+    public void onThrow(PlayerInteractEvent e) {
+        if ((e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK) || (e.getHand() != EquipmentSlot.HAND && e.getHand() != EquipmentSlot.OFF_HAND)) return;
+        Player p = e.getPlayer();
+        PlayerInventory inv = p.getInventory();
+        boolean off = e.getHand() == EquipmentSlot.OFF_HAND;
+        ItemStack held = off ? inv.getItemInOffHand() : inv.getItemInMainHand();
+        if (!isScythe(held) || p.hasCooldown(held.getType())) return;
+        e.setCancelled(true);
+        int slot = off ? 40 : inv.getHeldItemSlot();
+        ItemStack copy = held.clone();
+        if (off) inv.setItemInOffHand(null); else inv.setItemInMainHand(null);
+        if (copy.getItemMeta() instanceof Damageable dmg) {
+            int next = dmg.getDamage() + 1;
+            if (next >= (dmg.hasMaxDamage() ? dmg.getMaxDamage() : 2031)) return;
+            dmg.setDamage(next);
+            copy.setItemMeta(dmg);
         }
-        if (!isScythe(player.getInventory().getItemInMainHand())) {
-            return;
-        }
-        boolean isCrit = player.getFallDistance() > 0.0F
-                && !player.isOnGround()
-                && !player.isClimbing()
-                && !player.isInWater()
-                && !player.isInsideVehicle()
-                && !player.isSprinting();
-        if (isCrit) {
-            event.setDamage(event.getDamage() + 1.5D);
-        }
+        p.setCooldown(copy.getType(), 100);
+        World w = p.getWorld();
+        Location start = p.getEyeLocation().subtract(0, 0.15, 0);
+        Vector dir = start.getDirection().normalize().multiply(1.35);
+        ItemDisplay proj = w.spawn(start, ItemDisplay.class, d -> {
+            d.setItemStack(copy.clone());
+            d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
+            d.setBillboard(Display.Billboard.FIXED);
+            d.setPersistent(false);
+        });
+        w.playSound(start, Sound.ITEM_TRIDENT_THROW, 0.9F, 0.9F);
+        Set<UUID> hit = new HashSet<>();
+        new BukkitRunnable() {
+            int ticks = 0; boolean ret = false; Vector vel = dir.clone();
+            @Override public void run() {
+                ticks++;
+                if (!proj.isValid() || !p.isOnline() || p.isDead()) { giveBack(p, proj.getLocation(), copy, slot); proj.remove(); cancel(); return; }
+                Location cur = proj.getLocation();
+                if (ticks >= 14 || cur.getBlock().getType().isSolid()) ret = true;
+                if (ret) {
+                    Vector to = p.getEyeLocation().toVector().subtract(cur.toVector());
+                    if (to.length() <= 1.35 || ticks >= 60) { giveBack(p, cur, copy, slot); proj.remove(); cancel(); return; }
+                    vel = to.normalize().multiply(1.15);
+                }
+                Location nxt = cur.clone().add(vel);
+                proj.teleport(nxt);
+                proj.setTransformation(new Transformation(new Vector3f(), new AxisAngle4f((float) Math.toRadians(90), 1, 0, 0), new Vector3f(1.35F), new AxisAngle4f((float) Math.toRadians(ticks * 42F), 0, 0, 1)));
+                w.spawnParticle(Particle.SOUL, nxt, 1, 0.05, 0.05, 0.05, 0);
+                if (ticks % 6 == 1) w.playSound(nxt, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.45F, 1.35F);
+                for (Entity n : w.getNearbyEntities(nxt, 1.0, 0.55, 1.0)) {
+                    if (!(n instanceof LivingEntity t) || t.getUniqueId().equals(p.getUniqueId()) || !hit.add(t.getUniqueId())) continue;
+                    t.damage(6.0, p);
+                    t.setFireTicks(60);
+                    if (t.isDead()) {
+                        w.spawnParticle(Particle.LARGE_SMOKE, t.getLocation().add(0, 0.9, 0), 10, 0.25, 0.25, 0.25, 0.02);
+                        if (!p.isDead()) p.setHealth(Math.min(p.getAttribute(Attribute.MAX_HEALTH).getValue(), p.getHealth() + 2.0));
+                    } else {
