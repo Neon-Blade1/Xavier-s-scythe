@@ -1,6 +1,7 @@
 package com.example;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -8,6 +9,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -29,7 +31,8 @@ import java.util.function.Consumer;
 public class ScytheItem extends Item {
     private static final int COOLDOWN_TICKS = 100; // 5 seconds (20 ticks = 1 second)
     private static final int UNDEAD_STUN_TICKS = 30; // 1.5 seconds
-    private static final int HELD_BUFF_TICKS = 40; // 2 seconds, refreshed while held
+    private static final int HELD_BUFF_TICKS = 100; // 5 seconds, topped up continuously while held
+    private static final int HELD_BUFF_REFRESH_AT = 55; // Keeps Regeneration I's 50-tick heal cycle intact
     private static final float KILL_HEAL_AMOUNT = 2.0F; // 1 heart
 
     public ScytheItem(Properties properties) {
@@ -53,40 +56,9 @@ public class ScytheItem extends Item {
                 .build();
     }
 
-    public static void applyUndeadStun(LivingEntity target) {
-        if (target.isAlive() && target.getType().builtInRegistryHolder().is(EntityTypeTags.SENSITIVE_TO_SMITE)) {
-            target.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, UNDEAD_STUN_TICKS, 6, false, true, true));
-            target.setDeltaMovement(0.0D, target.getDeltaMovement().y, 0.0D);
-            target.hurtMarked = true;
-        }
-    }
-
-    public static void rewardKillHeal(LivingEntity attacker) {
-        if (attacker.isAlive()) {
-            attacker.heal(KILL_HEAL_AMOUNT);
-        }
-    }
-
-    @Override
-    public void inventoryTick(ItemStack stack, ServerLevel level, Entity entity, EquipmentSlot slot) {
-        super.inventoryTick(stack, level, entity, slot);
-        if (entity instanceof LivingEntity holder
-                && (slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND)) {
-            // 25% infected awakening: regeneration, pain tolerance, and elevated strength
-            holder.addEffect(new MobEffectInstance(MobEffects.REGENERATION, HELD_BUFF_TICKS, 0, true, false, true));
-            holder.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, HELD_BUFF_TICKS, 0, true, false, true));
-            holder.addEffect(new MobEffectInstance(MobEffects.STRENGTH, HELD_BUFF_TICKS, 0, true, false, true));
-        }
-    }
-
-    @Override
-    public void hurtEnemy(ItemStack stack, LivingEntity target, LivingEntity attacker) {
-        super.hurtEnemy(stack, target, attacker);
-        // Vanilla crit turns 11.0 into 16.5; clear invulnerableTime briefly so +1.5F isn't ignored
-        if (attacker instanceof Player player
-                && player.level() instanceof ServerLevel serverLevel
-                && target.isAlive()
-                && player.fallDistance > 0.0F
+    private static void refreshHeldBuff(LivingEntity holder, Holder<MobEffect> effect) {
+        MobEffectInstance current = holder.getEffect(effect);
+        if (current == null || current.getDuration()  0.0F
                 && !player.onGround()
                 && !player.onClimbable()
                 && !player.isInWater()
