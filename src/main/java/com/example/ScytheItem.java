@@ -93,7 +93,7 @@ public class ScytheItem extends Item {
         if (attacker instanceof Player player
                 && player.level() instanceof ServerLevel serverLevel
                 && target.isAlive()
-                && Float.compare(player.fallDistance, 0.0F) == 1
+                && Double.compare(player.fallDistance, 0.0D) == 1
                 && !player.onGround()
                 && !player.onClimbable()
                 && !player.isInWater()
