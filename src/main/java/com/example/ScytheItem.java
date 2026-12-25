@@ -29,11 +29,11 @@ import net.minecraft.world.level.Level;
 import java.util.function.Consumer;
 
 public class ScytheItem extends Item {
-    private static final int COOLDOWN_TICKS = 100; // 5 seconds (20 ticks = 1 second)
-    private static final int UNDEAD_STUN_TICKS = 30; // 1.5 seconds
-    private static final int HELD_BUFF_TICKS = 100; // 5 seconds, topped up continuously while held
-    private static final int HELD_BUFF_REFRESH_AT = 55; // Keeps Regeneration I's 50-tick heal cycle intact
-    private static final float KILL_HEAL_AMOUNT = 2.0F; // 1 heart
+    private static final int COOLDOWN_TICKS = 100;
+    private static final int UNDEAD_STUN_TICKS = 30;
+    private static final int HELD_BUFF_TICKS = 100;
+    private static final int HELD_BUFF_REFRESH_AT = 55;
+    private static final float KILL_HEAL_AMOUNT = 2.0F;
 
     public ScytheItem(Properties properties) {
         super(properties.stacksTo(1).durability(2031).enchantable(15).attributes(createAttributes()));
@@ -43,13 +43,11 @@ public class ScytheItem extends Item {
         return ItemAttributeModifiers.builder()
                 .add(
                         Attributes.ATTACK_DAMAGE,
-                        // Player base (1.0) + 10.0 = 11.0 normal damage
                         new AttributeModifier(BASE_ATTACK_DAMAGE_ID, 10.0D, AttributeModifier.Operation.ADD_VALUE),
                         EquipmentSlotGroup.MAINHAND
                 )
                 .add(
                         Attributes.ATTACK_SPEED,
-                        // Player base (4.0) - 2.7 = 1.3 hits per second
                         new AttributeModifier(BASE_ATTACK_SPEED_ID, -2.7D, AttributeModifier.Operation.ADD_VALUE),
                         EquipmentSlotGroup.MAINHAND
                 )
@@ -58,7 +56,44 @@ public class ScytheItem extends Item {
 
     private static void refreshHeldBuff(LivingEntity holder, Holder<MobEffect> effect) {
         MobEffectInstance current = holder.getEffect(effect);
-        if (current == null || current.getDuration()  0.0F
+        boolean needsRefresh = current == null || Math.max(current.getDuration(), HELD_BUFF_REFRESH_AT) == HELD_BUFF_REFRESH_AT;
+        if (needsRefresh) {
+            holder.addEffect(new MobEffectInstance(effect, HELD_BUFF_TICKS, 0, true, false, true));
+        }
+    }
+
+    public static void applyUndeadStun(LivingEntity target) {
+        if (target.isAlive() && target.getType().builtInRegistryHolder().is(EntityTypeTags.SENSITIVE_TO_SMITE)) {
+            target.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, UNDEAD_STUN_TICKS, 6, false, true, true));
+            target.setDeltaMovement(0.0D, target.getDeltaMovement().y, 0.0D);
+            target.hurtMarked = true;
+        }
+    }
+
+    public static void rewardKillHeal(LivingEntity attacker) {
+        if (attacker.isAlive()) {
+            attacker.heal(KILL_HEAL_AMOUNT);
+        }
+    }
+
+    @Override
+    public void inventoryTick(ItemStack stack, ServerLevel level, Entity entity, EquipmentSlot slot) {
+        super.inventoryTick(stack, level, entity, slot);
+        if (entity instanceof LivingEntity holder
+                && (slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND)) {
+            refreshHeldBuff(holder, MobEffects.REGENERATION);
+            refreshHeldBuff(holder, MobEffects.RESISTANCE);
+            refreshHeldBuff(holder, MobEffects.STRENGTH);
+        }
+    }
+
+    @Override
+    public void hurtEnemy(ItemStack stack, LivingEntity target, LivingEntity attacker) {
+        super.hurtEnemy(stack, target, attacker);
+        if (attacker instanceof Player player
+                && player.level() instanceof ServerLevel serverLevel
+                && target.isAlive()
+                && Float.compare(player.fallDistance, 0.0F) == 1
                 && !player.onGround()
                 && !player.onClimbable()
                 && !player.isInWater()
