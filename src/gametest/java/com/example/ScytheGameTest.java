@@ -12,6 +12,7 @@ import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
 
 public class ScytheGameTest {
     @SuppressWarnings("unchecked")
@@ -64,6 +65,31 @@ public class ScytheGameTest {
 
         player.setItemSlot(EquipmentSlot.MAINHAND, scythe.copy());
         helper.assertTrue(SoulScytheMod.findSheathedScythe(player).isEmpty(), "Held scythe should not be sheathed");
+        helper.succeed();
+    }
+
+    @GameTest
+    public void testThrownScytheBurnStunAndKillHeal(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        Vec3 ownerPos = helper.absoluteVec(new Vec3(1.5D, 2.0D, 1.5D));
+        player.setPos(ownerPos.x, ownerPos.y, ownerPos.z);
+        player.setHealth(10.0F);
+
+        Zombie zombie = helper.spawnWithNoFreeWill(zombieType(), new BlockPos(3, 2, 1));
+        zombie.setHealth(4.0F); // Low enough for 6.0F thrown hit to kill
+
+        ItemStack thrownStack = new ItemStack(SoulScytheMod.SCYTHE_ITEM);
+        ScytheEntity scythe = new ScytheEntity(helper.getLevel(), player, thrownStack, 0);
+        Vec3 zombieCenter = zombie.position().add(0.0D, 0.9D, 0.0D);
+        scythe.setPos(zombieCenter.x, zombieCenter.y, zombieCenter.z);
+        scythe.setDeltaMovement(0.5D, 0.0D, 0.0D);
+        helper.getLevel().addFreshEntity(scythe);
+
+        scythe.tick();
+
+        helper.assertTrue(!zombie.isAlive(), "Thrown scythe should kill a 4 HP zombie");
+        helper.assertTrue(zombie.getRemainingFireTicks() > 0, "Thrown scythe should ignite hit targets");
+        helper.assertTrue(player.getHealth() == 12.0F, "Thrown kill should heal owner by 1 heart (2.0F)");
         helper.succeed();
     }
 }
