@@ -1,0 +1,61 @@
+package com.example;
+
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
+
+public class ScytheGameTest {
+    @GameTest
+    public void testHeldInfectedBuffs(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        ItemStack scythe = new ItemStack(SoulScytheMod.SCYTHE_ITEM);
+
+        SoulScytheMod.SCYTHE_ITEM.inventoryTick(scythe, helper.getLevel(), player, EquipmentSlot.MAINHAND);
+
+        helper.assertTrue(player.hasEffect(MobEffects.REGENERATION), "Holding scythe should grant Regeneration");
+        helper.assertTrue(player.hasEffect(MobEffects.RESISTANCE), "Holding scythe should grant Resistance");
+        helper.assertTrue(player.hasEffect(MobEffects.STRENGTH), "Holding scythe should grant Strength");
+        helper.succeed();
+    }
+
+    @GameTest
+    public void testUndeadStunAndKillHealRules(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        player.setHealth(10.0F);
+
+        Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(1, 2, 1));
+        ScytheItem.applyUndeadStun(zombie);
+        helper.assertTrue(zombie.hasEffect(MobEffects.SLOWNESS), "Undead target should receive Slowness stun");
+
+        // Melee kill should NOT heal the player
+        zombie.setHealth(1.0F);
+        zombie.hurtServer(helper.getLevel(), player.damageSources().playerAttack(player), 20.0F);
+        SoulScytheMod.SCYTHE_ITEM.hurtEnemy(new ItemStack(SoulScytheMod.SCYTHE_ITEM), zombie, player);
+        helper.assertTrue(player.getHealth() == 10.0F, "Melee kill should not trigger kill heal");
+
+        // Thrown kill reward heals 2.0F (1 heart)
+        ScytheItem.rewardKillHeal(player);
+        helper.assertTrue(player.getHealth() == 12.0F, "Thrown kill reward should heal 1 heart (2.0F)");
+        helper.succeed();
+    }
+
+    @GameTest
+    public void testSheathDetection(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        ItemStack scythe = new ItemStack(SoulScytheMod.SCYTHE_ITEM);
+
+        player.getInventory().setItem(5, scythe);
+        helper.assertTrue(!SoulScytheMod.findSheathedScythe(player).isEmpty(), "Inventory scythe should be sheathed");
+
+        player.setItemSlot(EquipmentSlot.MAINHAND, scythe.copy());
+        helper.assertTrue(SoulScytheMod.findSheathedScythe(player).isEmpty(), "Held scythe should not be sheathed");
+        helper.succeed();
+    }
+}
