@@ -1,6 +1,5 @@
-package com.soulscythe.item;
+package com.example;
 
-import com.soulscythe.entity.ScytheEntity;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -53,7 +52,7 @@ public class ScytheItem extends Item {
     }
 
     public static void applyUndeadStun(LivingEntity target) {
-        if (target.isAlive() && target.getType().is(EntityTypeTags.SENSITIVE_TO_SMITE)) {
+        if (target.isAlive() && target.getType().builtInRegistryHolder().is(EntityTypeTags.SENSITIVE_TO_SMITE)) {
             target.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, UNDEAD_STUN_TICKS, 6, false, true, true));
             target.setDeltaMovement(0.0D, target.getDeltaMovement().y, 0.0D);
             target.hurtMarked = true;
