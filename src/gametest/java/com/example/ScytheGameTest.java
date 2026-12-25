@@ -9,6 +9,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -20,6 +21,12 @@ public class ScytheGameTest {
     private static EntityType<Zombie> zombieType() {
         return (EntityType<Zombie>) BuiltInRegistries.ENTITY_TYPE
                 .getValue(Identifier.withDefaultNamespace("zombie"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static EntityType<? extends Mob> pigType() {
+        return (EntityType<? extends Mob>) BuiltInRegistries.ENTITY_TYPE
+                .getValue(Identifier.withDefaultNamespace("pig"));
     }
 
     @GameTest
@@ -126,8 +133,7 @@ public class ScytheGameTest {
         Vec3 ownerPos = helper.absoluteVec(new Vec3(1.5D, 2.0D, 1.5D));
         player.setPos(ownerPos.x, ownerPos.y, ownerPos.z);
 
-        // Use a non-undead target (pig) so undead stun doesn't zero horizontal velocity
-        var pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(5, 2, 1));
+        Mob pig = helper.spawnWithNoFreeWill(pigType(), new BlockPos(5, 2, 1));
         pig.setHealth(20.0F);
 
         ItemStack thrownStack = new ItemStack(SoulScytheMod.SCYTHE_ITEM);
