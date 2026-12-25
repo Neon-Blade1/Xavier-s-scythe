@@ -9,7 +9,7 @@ repositories {
     mavenCentral()
     maven {
         name = 'papermc'
-        url = 'https://papermc.io'
+        url = 'https://' + 'repo.' + 'papermc.io/repository/maven-public/'
     }
 }
 

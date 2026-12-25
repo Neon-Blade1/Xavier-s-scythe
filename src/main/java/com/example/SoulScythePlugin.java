@@ -247,3 +247,5 @@ public final class SoulScythePlugin extends JavaPlugin implements Listener {
                 && !player.isInsideVehicle()
                 && !player.isSprinting();
         if (isCrit) {
+            event.setDamage(event.getDamage() + 1.5D);
+        }
