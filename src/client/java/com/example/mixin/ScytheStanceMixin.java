@@ -24,9 +24,9 @@ import java.util.UUID;
 
 @Mixin(HumanoidModel.class)
 public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
-    private static final float THROW_WINDOW_FRACTION = 0.10F; // First 10 ticks (0.5s) of the 100-tick cooldown
-    private static final float CATCH_WINDOW_FRACTION = 0.04F; // 4 ticks (0.2s) cushion when caught
-    private static final float EQUIP_BLEND_SECONDS = 0.20F;   // ~4 ticks smooth draw-in and ease-out
+    private static final float THROW_WINDOW_FRACTION = 0.10F;
+    private static final float CATCH_WINDOW_FRACTION = 0.04F;
+    private static final float EQUIP_BLEND_SECONDS = 0.20F;
 
     @Shadow
     @Final
@@ -84,8 +84,6 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
         if (!(mc.level.getEntity(avatarState.id) instanceof Player player)) {
             return;
         }
-
-        // Leave swimming and elytra gliding animations completely untouched
         if (player.isSwimming() || player.isFallFlying()) {
             return;
         }
@@ -112,7 +110,6 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
         boolean inOffThrownSlot = lastSlot != null && lastSlot == 40 && player.getOffhandItem().isEmpty();
         boolean inValidThrowSlot = holdingScythe || inMainThrownSlot || inOffThrownSlot;
 
-        // Only advance edge-triggered state once per game tick so inventory doll passes can't consume triggers
         long gameTime = mc.level.getGameTime();
         Long prevTick = SOULSCYTHE_LAST_TICK.put(uuid, gameTime);
         if (prevTick == null || prevTick != gameTime) {
@@ -153,7 +150,6 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
         ModelPart weaponArm = leftHanded ? this.leftArm : this.rightArm;
         ModelPart freeArm = leftHanded ? this.rightArm : this.leftArm;
 
-        // Preserve vanilla rotations (including crouch bend and any base torso twist)
         float vanillaBodyYaw = this.body.yRot;
         float vanillaBodyPitch = this.body.xRot;
         float vanillaWeaponX = weaponArm.xRot;
@@ -166,8 +162,6 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
         float move = Mth.clamp(state.walkAnimationSpeed, 0.0F, 1.0F);
         float stride = Mth.cos(state.walkAnimationPos * 0.6662F) * move;
         float bob = Mth.abs(Mth.sin(state.walkAnimationPos * 0.6662F)) * move;
-
-        // Airborne lift/brace offset while jumping or falling
         float airLift = player.onGround() ? 0.0F : Mth.clamp((float) player.getDeltaMovement().y * 0.45F, -0.22F, 0.22F);
 
         float walkBodyYaw = (-0.22F + stride * 0.22F) * mirror;
@@ -216,3 +210,15 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
             return;
         }
 
+        float equipBlend = SOULSCYTHE_EQUIP_BLEND.getOrDefault(uuid, 0.0F);
+        float step = dt / EQUIP_BLEND_SECONDS;
+        equipBlend = holdingScythe
+                ? Math.min(1.0F, equipBlend + step)
+                : Math.max(0.0F, equipBlend - step);
+        if (equipBlend <= 0.0001F && !holdingScythe) {
+            SOULSCYTHE_EQUIP_BLEND.remove(uuid);
+            return;
+        }
+        SOULSCYTHE_EQUIP_BLEND.put(uuid, equipBlend);
+
+        float t = Mth.clamp(state.attackTime, 0.0F, 1.0F);
