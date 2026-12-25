@@ -1,6 +1,6 @@
 {
   "required": true,
-  "package": "com.soulscythe.mixin",
+  "package": "com.example.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
     "ScytheStanceMixin"

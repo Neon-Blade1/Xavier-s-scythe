@@ -1,6 +1,6 @@
-package com.soulscythe.mixin;
+package com.example.mixin;
 
-import com.soulscythe.SoulScytheMod;
+import com.example.SoulScytheMod;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;

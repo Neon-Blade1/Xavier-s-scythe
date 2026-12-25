@@ -1,6 +1,5 @@
-package com.soulscythe.client;
+package com.example;
 
-import com.soulscythe.SoulScytheMod;
 import net.fabricmc.api.ClientModInitializer;
 import net.minecraft.client.renderer.entity.EntityRenderers;
 

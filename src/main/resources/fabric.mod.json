@@ -6,10 +6,10 @@
   "environment": "*",
   "entrypoints": {
     "main": [
-      "com.soulscythe.SoulScytheMod"
+      "com.example.SoulScytheMod"
     ],
     "client": [
-      "com.soulscythe.client.SoulScytheClient"
+      "com.example.SoulScytheClient"
     ]
   },
   "mixins": [
