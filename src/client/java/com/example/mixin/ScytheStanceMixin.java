@@ -148,7 +148,6 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
         float bob = Mth.abs(Mth.sin(state.walkAnimationPos * 0.6662F)) * move;
         float air = player.onGround() ? 0.0F : Mth.clamp((float) player.getDeltaMovement().y * 0.35F, -0.18F, 0.18F);
 
-        // Relaxed shoulder-ready stance that works with Blockbench's display pose
         float wYaw = (-0.14F + stride * 0.14F) * m;
         float wPitch = vPitch + move * 0.10F + bob * 0.04F;
         float wwX = -0.68F + move * 0.14F + bob * 0.10F - air * 0.35F;
@@ -177,8 +176,6 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
             float next = Math.min(1.0F, drawProgress + dt / BACK_DRAW_SECONDS);
             if (next < 1.0F) {
                 BACK_DRAW_PROGRESS.put(uuid, next);
-                // Phase 1 (0.0 -> 0.45): reach back over the shoulder without flipping past the head
-                // Phase 2 (0.45 -> 1.0): bring smoothly forward into the relaxed rest stance
                 float reachYaw = -0.34F * m;
                 float reachPitch = vPitch - 0.04F + move * 0.06F;
                 float reachWX = -1.75F;
@@ -203,3 +200,14 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
                             fArm, reachFX, reachFY, reachFZ,
                             wYaw, wPitch,
                             wwX, wwY, wwZ,
+                            wfX, wfY, wfZ);
+                }
+                return;
+            }
+            BACK_DRAW_PROGRESS.remove(uuid);
+        }
+
+        Float catchStart = CATCH_START.get(uuid);
+        if (holding && catchStart != null) {
+            float catchElapsed = elapsed - catchStart;
+            if (catchElapsed >= 0.0F && catchElapsed < CATCH_WINDOW) {
