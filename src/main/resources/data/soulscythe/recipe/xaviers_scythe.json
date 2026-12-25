@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "III",
+    "RS/",
+    "  /"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "R": "minecraft:redstone",
+    "S": "minecraft:string",
+    "/": "minecraft:stick"
+  },
+  "result": {
+    "id": "soulscythe:xaviers_scythe",
+    "count": 1
+  }
+}

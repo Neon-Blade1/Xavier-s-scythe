@@ -1,4 +1,5 @@
 {
   "item.soulscythe.xaviers_scythe": "Xavier's Scythe",
-  "itemGroup.soulscythe.soul_scythe": "Soul Scythe"
+  "itemGroup.soulscythe.soul_scythe": "Soul Scythe",
+  "tooltip.soulscythe.xaviers_scythe": "Throw: 2.0-block sweep, pulls foes 1/5 closer"
 }
