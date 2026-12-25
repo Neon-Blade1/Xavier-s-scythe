@@ -1,7 +1,5 @@
-package com.soulscythe.entity;
+package com.example;
 
-import com.soulscythe.SoulScytheMod;
-import com.soulscythe.item.ScytheItem;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
