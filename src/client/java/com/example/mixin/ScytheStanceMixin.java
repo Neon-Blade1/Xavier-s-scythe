@@ -24,10 +24,10 @@ import java.util.UUID;
 
 @Mixin(HumanoidModel.class)
 public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
-    private static final float THROW_WINDOW = 0.10F;
-    private static final float CATCH_WINDOW = 0.04F;
-    private static final float EQUIP_SECONDS = 0.20F;
-    private static final float BACK_DRAW_SECONDS = 0.26F;
+    private static final float THROW_WINDOW = 0.22F;
+    private static final float CATCH_WINDOW = 0.14F;
+    private static final float EQUIP_SECONDS = 0.28F;
+    private static final float BACK_DRAW_SECONDS = 0.42F;
 
     @Shadow @Final public ModelPart head;
     @Shadow @Final public ModelPart body;
@@ -115,7 +115,6 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
                 EQUIP_BLEND.put(uuid, 1.0F);
                 BACK_DRAW_PROGRESS.remove(uuid);
             } else if (!was && holding) {
-                // Freshly drawn from the back (not caught from mid-flight throw)
                 BACK_DRAW_PROGRESS.put(uuid, 0.0F);
                 EQUIP_BLEND.put(uuid, 1.0F);
             } else if (!holding) {
@@ -147,16 +146,17 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
         float move = Mth.clamp(state.walkAnimationSpeed, 0.0F, 1.0F);
         float stride = Mth.cos(state.walkAnimationPos * 0.6662F) * move;
         float bob = Mth.abs(Mth.sin(state.walkAnimationPos * 0.6662F)) * move;
-        float air = player.onGround() ? 0.0F : Mth.clamp((float) player.getDeltaMovement().y * 0.45F, -0.22F, 0.22F);
+        float air = player.onGround() ? 0.0F : Mth.clamp((float) player.getDeltaMovement().y * 0.35F, -0.18F, 0.18F);
 
-        float wYaw = (-0.22F + stride * 0.22F) * m;
-        float wPitch = vPitch + move * 0.20F + bob * 0.08F;
-        float wwX = -2.25F + move * 0.24F + bob * 0.22F - air * 0.55F;
-        float wwY = (-0.25F - stride * 0.14F) * m;
-        float wwZ = (0.35F + bob * 0.14F + Math.abs(air) * 0.25F) * m;
-        float wfX = 0.25F - stride * 0.95F - air * 0.75F;
-        float wfY = 0.15F * m;
-        float wfZ = (-0.32F - move * 0.12F - Math.abs(air) * 0.35F) * m;
+        // Relaxed shoulder-ready stance that works with Blockbench's display pose
+        float wYaw = (-0.14F + stride * 0.14F) * m;
+        float wPitch = vPitch + move * 0.10F + bob * 0.04F;
+        float wwX = -0.68F + move * 0.14F + bob * 0.10F - air * 0.35F;
+        float wwY = (-0.18F - stride * 0.08F) * m;
+        float wwZ = (0.16F + bob * 0.06F) * m;
+        float wfX = 0.14F - stride * 0.70F - air * 0.45F;
+        float wfY = 0.08F * m;
+        float wfZ = (-0.12F - move * 0.06F) * m;
 
         if (Boolean.TRUE.equals(THROW_ACTIVE.get(uuid)) && cdLeft > 0.0F && elapsed < THROW_WINDOW) {
             float p = Mth.clamp(elapsed / THROW_WINDOW, 0.0F, 1.0F);
@@ -166,9 +166,9 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
                     holding ? wYaw : vYaw, holding ? wPitch : vPitch,
                     wArm, holding ? wwX : vwX, holding ? wwY : vwY, holding ? wwZ : vwZ,
                     fArm, holding ? wfX : vfX, holding ? wfY : vfY, holding ? wfZ : vfZ,
-                    slash * 0.70F * m, vPitch + 0.12F + move * 0.10F,
-                    -1.48F, slash * 1.12F * m, slash * 0.48F * m,
-                    0.42F, -slash * 0.35F * m, -0.35F * m);
+                    slash * 0.48F * m, vPitch + 0.08F + move * 0.06F,
+                    -1.15F, slash * 0.75F * m, slash * 0.30F * m,
+                    0.26F, -slash * 0.24F * m, -0.18F * m);
             return;
         }
 
@@ -177,16 +177,16 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
             float next = Math.min(1.0F, drawProgress + dt / BACK_DRAW_SECONDS);
             if (next < 1.0F) {
                 BACK_DRAW_PROGRESS.put(uuid, next);
-                // Phase 1 (0.0 -> 0.45): reach up behind the shoulder to grab the shaft
-                // Phase 2 (0.45 -> 1.0): pull forward over the shoulder into rest stance
-                float reachYaw = -0.52F * m;
-                float reachPitch = vPitch - 0.08F + move * 0.12F;
-                float reachWX = -2.78F;
-                float reachWY = -0.62F * m;
-                float reachWZ = 0.72F * m;
-                float reachFX = 0.38F;
-                float reachFY = 0.28F * m;
-                float reachFZ = -0.46F * m;
+                // Phase 1 (0.0 -> 0.45): reach back over the shoulder without flipping past the head
+                // Phase 2 (0.45 -> 1.0): bring smoothly forward into the relaxed rest stance
+                float reachYaw = -0.34F * m;
+                float reachPitch = vPitch - 0.04F + move * 0.06F;
+                float reachWX = -1.75F;
+                float reachWY = -0.38F * m;
+                float reachWZ = 0.42F * m;
+                float reachFX = 0.22F;
+                float reachFY = 0.16F * m;
+                float reachFZ = -0.22F * m;
 
                 if (next < 0.45F) {
                     float t = Mth.sin((next / 0.45F) * Mth.HALF_PI);
@@ -202,3 +202,8 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
                             wArm, reachWX, reachWY, reachWZ,
                             fArm, reachFX, reachFY, reachFZ,
                             wYaw, wPitch,
+                            wwX, wwY, wwZ,
+                            wfX, wfY, wfZ);
+                }
+                return;
+            }
