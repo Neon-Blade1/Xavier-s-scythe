@@ -10,6 +10,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.LivingEntity;
@@ -28,6 +29,7 @@ import java.util.function.Consumer;
 public class ScytheItem extends Item {
     private static final int COOLDOWN_TICKS = 100; // 5 seconds (20 ticks = 1 second)
     private static final int UNDEAD_STUN_TICKS = 30; // 1.5 seconds
+    private static final int HELD_BUFF_TICKS = 40; // 2 seconds, refreshed while held
     private static final float KILL_HEAL_AMOUNT = 2.0F; // 1 heart
 
     public ScytheItem(Properties properties) {
@@ -66,6 +68,18 @@ public class ScytheItem extends Item {
     }
 
     @Override
+    public void inventoryTick(ItemStack stack, ServerLevel level, Entity entity, EquipmentSlot slot) {
+        super.inventoryTick(stack, level, entity, slot);
+        if (entity instanceof LivingEntity holder
+                && (slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND)) {
+            // 25% infected awakening: regeneration, pain tolerance, and elevated strength
+            holder.addEffect(new MobEffectInstance(MobEffects.REGENERATION, HELD_BUFF_TICKS, 0, true, false, true));
+            holder.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, HELD_BUFF_TICKS, 0, true, false, true));
+            holder.addEffect(new MobEffectInstance(MobEffects.STRENGTH, HELD_BUFF_TICKS, 0, true, false, true));
+        }
+    }
+
+    @Override
     public void hurtEnemy(ItemStack stack, LivingEntity target, LivingEntity attacker) {
         super.hurtEnemy(stack, target, attacker);
         // Vanilla crit turns 11.0 into 16.5; clear invulnerableTime briefly so +1.5F isn't ignored
@@ -86,8 +100,6 @@ public class ScytheItem extends Item {
 
         if (target.isAlive()) {
             applyUndeadStun(target);
-        } else {
-            rewardKillHeal(attacker);
         }
     }
 
