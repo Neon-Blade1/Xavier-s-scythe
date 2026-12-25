@@ -2,11 +2,11 @@ pluginManagement {
 	repositories {
 		maven {
 			name = 'Fabric'
-			url = 'https://maven.fabricmc.net/'
+			url = 'https://fabricmc.net'
 		}
 		gradlePluginPortal()
 	}
 }
 
 // Should match your modid
-rootProject.name = 'template-mod'
+rootProject.name = 'soulscythe'

@@ -203,7 +203,3 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
                             fArm, reachFX, reachFY, reachFZ,
                             wYaw, wPitch,
                             wwX, wwY, wwZ,
-                            wfX, wfY, wfZ);
-                }
-                return;
-            }
