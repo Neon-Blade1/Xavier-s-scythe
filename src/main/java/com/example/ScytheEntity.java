@@ -1,5 +1,7 @@
-package com.example;
+package com.soulscythe.entity;
 
+import com.soulscythe.SoulScytheMod;
+import com.soulscythe.item.ScytheItem;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -26,8 +28,10 @@ import java.util.UUID;
 
 public class ScytheEntity extends Projectile {
     private static final float SPIN_DAMAGE = 6.0F; // 3 hearts
+    private static final float THROW_BURN_SECONDS = 3.0F;
     private static final int OUTBOUND_TICKS = 14;
     private static final int MAX_TICKS = 60;
+    private static final int WHOOSH_INTERVAL_TICKS = 6;
     private static final double THROW_SWEEP_XZ = 0.625D; // 0.75 + (0.625 * 2) = 2.0 blocks wide
     private static final double THROW_SWEEP_Y = 0.35D;   // 0.40 + (0.35 * 2) = 1.1 blocks tall
     private static final double PULL_FRACTION = 0.2D;    // 1/5 of distance back toward owner (capped)
@@ -126,6 +130,19 @@ public class ScytheEntity extends Projectile {
             return;
         }
 
+        if (!level().isClientSide() && tickCount % WHOOSH_INTERVAL_TICKS == 1) {
+            level().playSound(
+                    null,
+                    getX(),
+                    getY(),
+                    getZ(),
+                    SoundEvents.PLAYER_ATTACK_SWEEP,
+                    SoundSource.PLAYERS,
+                    0.45F,
+                    1.35F
+            );
+        }
+
         if (tickCount >= OUTBOUND_TICKS) {
             startReturning();
         }
@@ -151,15 +168,36 @@ public class ScytheEntity extends Projectile {
             for (Entity target : serverLevel.getEntities(this, sweepBox, this::canHitEntity)) {
                 if (target != owner && hitEntities.add(target.getUUID())) {
                     target.hurtServer(serverLevel, damageSources().thrown(this, owner), SPIN_DAMAGE);
-                    if (owner != null && target instanceof LivingEntity living) {
-                        Vec3 toOwner = owner.position().subtract(living.position());
-                        if (toOwner.lengthSqr() > 1.0E-4D) {
-                            Vec3 pull = toOwner.scale(PULL_FRACTION);
-                            if (pull.length() > MAX_PULL_SPEED) {
-                                pull = pull.normalize().scale(MAX_PULL_SPEED);
+                    if (target instanceof LivingEntity living) {
+                        living.igniteForSeconds(THROW_BURN_SECONDS);
+                        if (living.isAlive()) {
+                            if (owner != null) {
+                                Vec3 toOwner = owner.position().subtract(living.position());
+                                if (toOwner.lengthSqr() > 1.0E-4D) {
+                                    Vec3 pull = toOwner.scale(PULL_FRACTION);
+                                    if (pull.length() > MAX_PULL_SPEED) {
+                                        pull = pull.normalize().scale(MAX_PULL_SPEED);
+                                    }
+                                    living.setDeltaMovement(living.getDeltaMovement().add(pull.x, Math.min(pull.y, 0.15D), pull.z));
+                                    living.hurtMarked = true;
+                                }
                             }
-                            living.setDeltaMovement(living.getDeltaMovement().add(pull.x, Math.min(pull.y, 0.15D), pull.z));
-                            living.hurtMarked = true;
+                            ScytheItem.applyUndeadStun(living);
+                        } else {
+                            serverLevel.sendParticles(
+                                    ParticleTypes.LARGE_SMOKE,
+                                    living.getX(),
+                                    living.getY() + living.getBbHeight() * 0.5D,
+                                    living.getZ(),
+                                    10,
+                                    0.25D,
+                                    0.3D,
+                                    0.25D,
+                                    0.02D
+                            );
+                            if (owner instanceof LivingEntity livingOwner) {
+                                ScytheItem.rewardKillHeal(livingOwner);
+                            }
                         }
                     }
                 }

@@ -1,6 +1,9 @@
-package com.example;
+package com.soulscythe;
 
+import com.soulscythe.entity.ScytheEntity;
+import com.soulscythe.item.ScytheItem;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -8,6 +11,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 
 public class SoulScytheMod implements ModInitializer {
@@ -35,5 +39,7 @@ public class SoulScytheMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.COMBAT)
+                .register(entries -> entries.accept(SCYTHE_ITEM));
     }
 }

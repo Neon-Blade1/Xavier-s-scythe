@@ -6,12 +6,15 @@
   "environment": "*",
   "entrypoints": {
     "main": [
-      "com.example.SoulScytheMod"
+      "com.soulscythe.SoulScytheMod"
     ],
     "client": [
-      "com.example.SoulScytheClient"
+      "com.soulscythe.client.SoulScytheClient"
     ]
   },
+  "mixins": [
+    "soulscythe.mixins.json"
+  ],
   "depends": {
     "fabricloader": ">=0.19.3",
     "minecraft": ">=26.1.2",

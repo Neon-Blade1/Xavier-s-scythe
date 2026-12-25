@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "package": "com.soulscythe.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "ScytheStanceMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

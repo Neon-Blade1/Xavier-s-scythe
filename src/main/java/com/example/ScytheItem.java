@@ -1,12 +1,16 @@
-package com.example;
+package com.soulscythe.item;
 
+import com.soulscythe.entity.ScytheEntity;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.LivingEntity;
@@ -24,6 +28,8 @@ import java.util.function.Consumer;
 
 public class ScytheItem extends Item {
     private static final int COOLDOWN_TICKS = 100; // 5 seconds (20 ticks = 1 second)
+    private static final int UNDEAD_STUN_TICKS = 30; // 1.5 seconds
+    private static final float KILL_HEAL_AMOUNT = 2.0F; // 1 heart
 
     public ScytheItem(Properties properties) {
         super(properties.stacksTo(1).durability(2031).enchantable(15).attributes(createAttributes()));
@@ -39,11 +45,25 @@ public class ScytheItem extends Item {
                 )
                 .add(
                         Attributes.ATTACK_SPEED,
-                        // Player base (4.0) - 2.7 = 1.3 hits per second (use -2.8D for 1.2)
+                        // Player base (4.0) - 2.7 = 1.3 hits per second
                         new AttributeModifier(BASE_ATTACK_SPEED_ID, -2.7D, AttributeModifier.Operation.ADD_VALUE),
                         EquipmentSlotGroup.MAINHAND
                 )
                 .build();
+    }
+
+    public static void applyUndeadStun(LivingEntity target) {
+        if (target.isAlive() && target.getType().is(EntityTypeTags.SENSITIVE_TO_SMITE)) {
+            target.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, UNDEAD_STUN_TICKS, 6, false, true, true));
+            target.setDeltaMovement(0.0D, target.getDeltaMovement().y, 0.0D);
+            target.hurtMarked = true;
+        }
+    }
+
+    public static void rewardKillHeal(LivingEntity attacker) {
+        if (attacker.isAlive()) {
+            attacker.heal(KILL_HEAL_AMOUNT);
+        }
     }
 
     @Override
@@ -63,6 +83,12 @@ public class ScytheItem extends Item {
             target.invulnerableTime = 0;
             target.hurtServer(serverLevel, player.damageSources().playerAttack(player), 1.5F);
             target.invulnerableTime = savedInvuln;
+        }
+
+        if (target.isAlive()) {
+            applyUndeadStun(target);
+        } else {
+            rewardKillHeal(attacker);
         }
     }
 
