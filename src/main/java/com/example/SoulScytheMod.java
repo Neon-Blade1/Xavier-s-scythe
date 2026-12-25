@@ -68,7 +68,7 @@ public class SoulScytheMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        PayloadTypeRegistry.playS2C().register(ScytheBackPayload.TYPE, ScytheBackPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ScytheBackPayload.TYPE, ScytheBackPayload.CODEC);
 
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.COMBAT)
                 .register(entries -> entries.accept(SCYTHE_ITEM));
