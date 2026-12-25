@@ -27,6 +27,7 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
     private static final float THROW_WINDOW = 0.10F;
     private static final float CATCH_WINDOW = 0.04F;
     private static final float EQUIP_SECONDS = 0.20F;
+    private static final float BACK_DRAW_SECONDS = 0.26F;
 
     @Shadow @Final public ModelPart head;
     @Shadow @Final public ModelPart body;
@@ -38,6 +39,7 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
     @Unique private static final Map<UUID, Float> CATCH_START = new HashMap<>();
     @Unique private static final Map<UUID, Boolean> THROW_ACTIVE = new HashMap<>();
     @Unique private static final Map<UUID, Float> EQUIP_BLEND = new HashMap<>();
+    @Unique private static final Map<UUID, Float> BACK_DRAW_PROGRESS = new HashMap<>();
     @Unique private static final Map<UUID, Long> LAST_NANOS = new HashMap<>();
     @Unique private static final Map<UUID, Long> LAST_TICK = new HashMap<>();
 
@@ -71,6 +73,7 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
             CATCH_START.clear();
             THROW_ACTIVE.clear();
             EQUIP_BLEND.clear();
+            BACK_DRAW_PROGRESS.clear();
             LAST_NANOS.clear();
             LAST_TICK.clear();
             return;
@@ -106,10 +109,19 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
         if (prevTick == null || prevTick != tick) {
             boolean was = Boolean.TRUE.equals(WAS_HOLDING.get(uuid));
             boolean sameSlot = lastSlot != null && ((main && lastSlot == slot) || (off && lastSlot == 40));
-            if (!was && holding && sameSlot && cdLeft > 0.0F && elapsed >= THROW_WINDOW) {
+            boolean isCatch = !was && holding && sameSlot && cdLeft > 0.0F && elapsed >= THROW_WINDOW;
+            if (isCatch) {
                 CATCH_START.put(uuid, elapsed);
                 EQUIP_BLEND.put(uuid, 1.0F);
-            } else if (!holding || cdLeft <= 0.0F) {
+                BACK_DRAW_PROGRESS.remove(uuid);
+            } else if (!was && holding) {
+                // Freshly drawn from the back (not caught from mid-flight throw)
+                BACK_DRAW_PROGRESS.put(uuid, 0.0F);
+                EQUIP_BLEND.put(uuid, 1.0F);
+            } else if (!holding) {
+                CATCH_START.remove(uuid);
+                BACK_DRAW_PROGRESS.remove(uuid);
+            } else if (cdLeft <= 0.0F) {
                 CATCH_START.remove(uuid);
             }
             if (main) LAST_SLOT.put(uuid, slot);
@@ -160,39 +172,33 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
             return;
         }
 
-        float eq = EQUIP_BLEND.getOrDefault(uuid, 0.0F);
-        eq = holding ? Math.min(1.0F, eq + dt / EQUIP_SECONDS) : Math.max(0.0F, eq - dt / EQUIP_SECONDS);
-        if (eq <= 0.0001F && !holding) {
-            EQUIP_BLEND.remove(uuid);
-            return;
-        }
-        EQUIP_BLEND.put(uuid, eq);
+        Float drawProgress = BACK_DRAW_PROGRESS.get(uuid);
+        if (holding && drawProgress != null) {
+            float next = Math.min(1.0F, drawProgress + dt / BACK_DRAW_SECONDS);
+            if (next < 1.0F) {
+                BACK_DRAW_PROGRESS.put(uuid, next);
+                // Phase 1 (0.0 -> 0.45): reach up behind the shoulder to grab the shaft
+                // Phase 2 (0.45 -> 1.0): pull forward over the shoulder into rest stance
+                float reachYaw = -0.52F * m;
+                float reachPitch = vPitch - 0.08F + move * 0.12F;
+                float reachWX = -2.78F;
+                float reachWY = -0.62F * m;
+                float reachWZ = 0.72F * m;
+                float reachFX = 0.38F;
+                float reachFY = 0.28F * m;
+                float reachFZ = -0.46F * m;
 
-        float swing = Mth.sin(Mth.sqrt(Mth.clamp(state.attackTime, 0.0F, 1.0F)) * Mth.PI);
-        float tYaw = Mth.lerp(swing, wYaw, 0.55F * m);
-        float tPitch = Mth.lerp(swing, wPitch, vPitch + 0.08F);
-        float twX = Mth.lerp(swing, wwX, -1.35F);
-        float twY = Mth.lerp(swing, wwY, 0.85F * m);
-        float twZ = Mth.lerp(swing, wwZ, -0.65F * m);
-        float tfX = Mth.lerp(swing, wfX, 0.55F);
-        float tfY = Mth.lerp(swing, wfY, -0.35F * m);
-        float tfZ = Mth.lerp(swing, wfZ, -0.55F * m);
-
-        Float catchStart = CATCH_START.get(uuid);
-        if (catchStart != null) {
-            float cp = (elapsed - catchStart) / CATCH_WINDOW;
-            if (cp >= 0.0F && cp < 1.0F) {
-                float dip = Mth.sin(cp * Mth.PI) * 0.28F;
-                soulscythe$applyPose(Mth.sin(cp * Mth.HALF_PI),
-                        vYaw, vPitch, wArm, vwX, vwY, vwZ, fArm, vfX, vfY, vfZ,
-                        tYaw, tPitch + dip * 0.25F, twX + dip, twY, twZ, tfX, tfY, tfZ);
-                return;
-            }
-            CATCH_START.remove(uuid);
-        }
-
-        soulscythe$applyPose(Mth.sin(eq * Mth.HALF_PI),
-                vYaw, vPitch, wArm, vwX, vwY, vwZ, fArm, vfX, vfY, vfZ,
-                tYaw, tPitch, twX, twY, twZ, tfX, tfY, tfZ);
-    }
-}
+                if (next < 0.45F) {
+                    float t = Mth.sin((next / 0.45F) * Mth.HALF_PI);
+                    soulscythe$applyPose(t,
+                            vYaw, vPitch, wArm, vwX, vwY, vwZ, fArm, vfX, vfY, vfZ,
+                            reachYaw, reachPitch,
+                            reachWX, reachWY, reachWZ,
+                            reachFX, reachFY, reachFZ);
+                } else {
+                    float t = Mth.sin(((next - 0.45F) / 0.55F) * Mth.HALF_PI);
+                    soulscythe$applyPose(t,
+                            reachYaw, reachPitch,
+                            wArm, reachWX, reachWY, reachWZ,
+                            fArm, reachFX, reachFY, reachFZ,
+                            wYaw, wPitch,
