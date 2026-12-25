@@ -17,6 +17,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
 @Mixin(HumanoidModel.class)
 public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
     private static final float THROW_WINDOW_FRACTION = 0.10F; // First 10 ticks (0.5s) of the 100-tick cooldown
@@ -38,7 +42,7 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
     public ModelPart leftArm;
 
     @Unique
-    private int soulscythe$lastScytheSlot = -1;
+    private static final Map<UUID, Integer> SOULSCYTHE_LAST_SLOT = new HashMap<>();
 
     @Inject(method = "setupAnim", at = @At("TAIL"))
     private void soulscythe$applyEquipStance(T state, CallbackInfo ci) {
@@ -51,51 +55,17 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
         }
 
         int selectedSlot = player.getInventory().getSelectedSlot();
-        boolean holdingScythe = player.getMainHandItem().is(SoulScytheMod.SCYTHE_ITEM)
-                || player.getOffhandItem().is(SoulScytheMod.SCYTHE_ITEM);
-        if (holdingScythe) {
-            this.soulscythe$lastScytheSlot = selectedSlot;
+        boolean mainHandScythe = player.getMainHandItem().is(SoulScytheMod.SCYTHE_ITEM);
+        boolean offHandScythe = player.getOffhandItem().is(SoulScytheMod.SCYTHE_ITEM);
+        boolean holdingScythe = mainHandScythe || offHandScythe;
+
+        UUID uuid = player.getUUID();
+        if (mainHandScythe) {
+            SOULSCYTHE_LAST_SLOT.put(uuid, selectedSlot);
+        } else if (offHandScythe) {
+            SOULSCYTHE_LAST_SLOT.put(uuid, 40);
         }
 
-        ItemStack scytheRef = new ItemStack(SoulScytheMod.SCYTHE_ITEM);
-        float partialTick = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
-        float cooldownRemaining = player.getCooldowns().getCooldownPercent(scytheRef, partialTick);
-        float elapsedFraction = 1.0F - cooldownRemaining;
-        boolean inThrownSlot = selectedSlot == this.soulscythe$lastScytheSlot
-                && player.getMainHandItem().isEmpty();
-
-        if ((holdingScythe || inThrownSlot)
-                && cooldownRemaining > 0.0F
-                && elapsedFraction < THROW_WINDOW_FRACTION) {
-            float p = Mth.clamp(elapsedFraction / THROW_WINDOW_FRACTION, 0.0F, 1.0F);
-            // Smooth -1 (cocked wide right) -> +1 (sliced flat across left) curve
-            float slash = p < 0.30F
-                    ? Mth.lerp(p / 0.30F, 0.0F, -1.0F)
-                    : (p < 0.70F
-                        ? Mth.lerp((p - 0.30F) / 0.40F, -1.0F, 1.0F)
-                        : Mth.lerp((p - 0.70F) / 0.30F, 1.0F, 0.0F));
-            float active = Mth.sin(p * Mth.PI);
-
-            float bodyYaw = slash * 0.70F;
-            this.body.yRot = bodyYaw;
-            this.body.xRot = active * 0.12F;
-            this.head.yRot -= bodyYaw;
-
-            this.rightArm.xRot = Mth.lerp(active, 0.0F, -1.48F);
-            this.rightArm.yRot = slash * 1.12F;
-            this.rightArm.zRot = slash * 0.48F;
-
-            this.leftArm.xRot = Mth.lerp(active, 0.0F, 0.42F);
-            this.leftArm.yRot = -slash * 0.35F;
-            this.leftArm.zRot = -0.35F * active;
-            return;
-        }
-
-        if (!holdingScythe) {
-            return;
-        }
-
-        // Walk cycle synced to vanilla leg phase (exaggerated weight & sway)
         float move = Mth.clamp(state.walkAnimationSpeed, 0.0F, 1.0F);
         float stride = Mth.cos(state.walkAnimationPos * 0.6662F) * move;
         float bob = Mth.abs(Mth.sin(state.walkAnimationPos * 0.6662F)) * move;
@@ -111,7 +81,55 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
         float walkLeftY = 0.15F;
         float walkLeftZ = -0.32F - move * 0.12F;
 
-        // Blend walk/idle smoothly into the horizontal reaping slash when attacking
+        ItemStack scytheRef = new ItemStack(SoulScytheMod.SCYTHE_ITEM);
+        float partialTick = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        float cooldownRemaining = player.getCooldowns().getCooldownPercent(scytheRef, partialTick);
+        float elapsedFraction = 1.0F - cooldownRemaining;
+
+        Integer lastSlot = SOULSCYTHE_LAST_SLOT.get(uuid);
+        boolean inMainThrownSlot = lastSlot != null && lastSlot == selectedSlot && player.getMainHandItem().isEmpty();
+        boolean inOffThrownSlot = lastSlot != null && lastSlot == 40 && player.getOffhandItem().isEmpty();
+
+        if ((holdingScythe || inMainThrownSlot || inOffThrownSlot)
+                && cooldownRemaining > 0.0F
+                && elapsedFraction < THROW_WINDOW_FRACTION) {
+            float p = Mth.clamp(elapsedFraction / THROW_WINDOW_FRACTION, 0.0F, 1.0F);
+            float slash = p < 0.30F
+                    ? Mth.lerp(p / 0.30F, 0.0F, -1.0F)
+                    : (p < 0.70F
+                        ? Mth.lerp((p - 0.30F) / 0.40F, -1.0F, 1.0F)
+                        : Mth.lerp((p - 0.70F) / 0.30F, 1.0F, 0.0F));
+            float active = Mth.sin(p * Mth.PI);
+
+            // Blend to vanilla pose when empty-handed so tick 10 transitions smoothly with zero pop
+            float baseBodyYaw = holdingScythe ? walkBodyYaw : this.body.yRot;
+            float baseBodyPitch = holdingScythe ? walkBodyPitch : this.body.xRot;
+            float baseRightX = holdingScythe ? walkRightX : this.rightArm.xRot;
+            float baseRightY = holdingScythe ? walkRightY : this.rightArm.yRot;
+            float baseRightZ = holdingScythe ? walkRightZ : this.rightArm.zRot;
+            float baseLeftX = holdingScythe ? walkLeftX : this.leftArm.xRot;
+            float baseLeftY = holdingScythe ? walkLeftY : this.leftArm.yRot;
+            float baseLeftZ = holdingScythe ? walkLeftZ : this.leftArm.zRot;
+
+            float bodyYaw = Mth.lerp(active, baseBodyYaw, slash * 0.70F);
+            this.body.yRot = bodyYaw;
+            this.body.xRot = Mth.lerp(active, baseBodyPitch, 0.12F + move * 0.10F);
+            this.head.yRot -= bodyYaw;
+
+            this.rightArm.xRot = Mth.lerp(active, baseRightX, -1.48F);
+            this.rightArm.yRot = Mth.lerp(active, baseRightY, slash * 1.12F);
+            this.rightArm.zRot = Mth.lerp(active, baseRightZ, slash * 0.48F);
+
+            this.leftArm.xRot = Mth.lerp(active, baseLeftX, 0.42F);
+            this.leftArm.yRot = Mth.lerp(active, baseLeftY, -slash * 0.35F);
+            this.leftArm.zRot = Mth.lerp(active, baseLeftZ, -0.35F);
+            return;
+        }
+
+        if (!holdingScythe) {
+            return;
+        }
+
         float t = Mth.clamp(state.attackTime, 0.0F, 1.0F);
         float swing = Mth.sin(Mth.sqrt(t) * Mth.PI);
 

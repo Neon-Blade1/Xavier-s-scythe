@@ -15,6 +15,8 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -28,7 +30,7 @@ public class ScytheEntity extends Projectile {
     private static final int MAX_TICKS = 60;
     private static final double THROW_SWEEP_XZ = 0.625D; // 0.75 + (0.625 * 2) = 2.0 blocks wide
     private static final double THROW_SWEEP_Y = 0.35D;   // 0.40 + (0.35 * 2) = 1.1 blocks tall
-    private static final double PULL_FRACTION = 0.2D;    // 1/5 of the distance back toward owner
+    private static final double PULL_FRACTION = 0.2D;    // 1/5 of distance back toward owner (capped)
     private static final double MAX_PULL_SPEED = 0.6D;
 
     private static final EntityDataAccessor<ItemStack> DATA_STACK =
@@ -55,6 +57,28 @@ public class ScytheEntity extends Projectile {
         builder.define(DATA_STACK, new ItemStack(SoulScytheMod.SCYTHE_ITEM));
     }
 
+    @Override
+    protected void addAdditionalSaveData(ValueOutput output) {
+        super.addAdditionalSaveData(output);
+        ItemStack stack = getRenderStack();
+        if (!stack.isEmpty()) {
+            output.store("ScytheStack", ItemStack.CODEC, stack);
+        }
+        output.putInt("ReturnSlot", this.returnSlot);
+        output.putBoolean("Returning", this.returning);
+        output.putInt("FlightTicks", this.tickCount);
+    }
+
+    @Override
+    protected void readAdditionalSaveData(ValueInput input) {
+        super.readAdditionalSaveData(input);
+        input.read("ScytheStack", ItemStack.CODEC)
+                .ifPresent(stack -> this.entityData.set(DATA_STACK, stack));
+        this.returnSlot = input.getIntOr("ReturnSlot", 0);
+        this.returning = input.getBooleanOr("Returning", false);
+        this.tickCount = input.getIntOr("FlightTicks", 0);
+    }
+
     public ItemStack getRenderStack() {
         return this.entityData.get(DATA_STACK);
     }
@@ -68,8 +92,9 @@ public class ScytheEntity extends Projectile {
     private void returnToInventory(Entity owner) {
         ItemStack stack = getRenderStack().copy();
         if (owner instanceof Player player) {
-            if (player.getInventory().getItem(returnSlot).isEmpty()) {
-                player.getInventory().setItem(returnSlot, stack);
+            boolean validSlot = (this.returnSlot >= 0 && this.returnSlot < 36) || this.returnSlot == 40;
+            if (validSlot && player.getInventory().getItem(this.returnSlot).isEmpty()) {
+                player.getInventory().setItem(this.returnSlot, stack);
             } else if (!player.getInventory().add(stack)) {
                 player.drop(stack, false);
             }
