@@ -58,7 +58,8 @@ public abstract class ScytheStanceMixin<T extends HumanoidRenderState> {
         }
 
         ItemStack scytheRef = new ItemStack(SoulScytheMod.SCYTHE_ITEM);
-        float cooldownRemaining = player.getCooldowns().getCooldownPercent(scytheRef, state.partialTick);
+        float partialTick = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        float cooldownRemaining = player.getCooldowns().getCooldownPercent(scytheRef, partialTick);
         float elapsedFraction = 1.0F - cooldownRemaining;
         boolean inThrownSlot = selectedSlot == this.soulscythe$lastScytheSlot
                 && player.getMainHandItem().isEmpty();
