@@ -187,3 +187,35 @@ public final class SoulScythePlugin extends JavaPlugin implements Listener {
                         w.spawnParticle(Particle.LARGE_SMOKE, t.getLocation().add(0, 0.9, 0), 10, 0.25, 0.25, 0.25, 0.02);
                         if (!p.isDead()) p.setHealth(Math.min(p.getAttribute(Attribute.MAX_HEALTH).getValue(), p.getHealth() + 2.0));
                     } else {
+                        Vector pull = p.getLocation().toVector().subtract(t.getLocation().toVector()).multiply(0.2);
+                        if (pull.length() > 0.6) pull = pull.normalize().multiply(0.6);
+                        pull.setY(Math.min(pull.getY(), 0.15));
+                        t.setVelocity(pull);
+                        stunUndead(t);
+                    }
+                }
+            }
+        }.runTaskTimer(this, 1L, 1L);
+    }
+
+    private void giveBack(Player p, Location loc, ItemStack s, int slot) {
+        if (!p.isOnline() || p.isDead()) { loc.getWorld().dropItemNaturally(loc, s); return; }
+        PlayerInventory inv = p.getInventory();
+        ItemStack ex = slot == 40 ? inv.getItemInOffHand() : inv.getItem(slot);
+        if (ex == null || ex.getType().isAir()) { if (slot == 40) inv.setItemInOffHand(s); else inv.setItem(slot, s); }
+        else inv.addItem(s).values().forEach(i -> p.getWorld().dropItemNaturally(p.getLocation(), i));
+        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.6F, 1.2F);
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent e) {
+        ItemDisplay d = backDisplays.remove(e.getPlayer().getUniqueId());
+        if (d != null && d.isValid()) d.remove();
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command cmd, String label, String... args) {
+        if (sender instanceof Player p && p.hasPermission("soulscythe.give")) { p.getInventory().addItem(createScythe()); return true; }
+        return false;
+    }
+}
