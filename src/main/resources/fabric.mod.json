@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "soulscythe",
   "version": "1.0.0",
-  "name": "Xaviers's scythe",
+  "name": "Xavier's scythe",
   "environment": "*",
   "entrypoints": {
     "main": [

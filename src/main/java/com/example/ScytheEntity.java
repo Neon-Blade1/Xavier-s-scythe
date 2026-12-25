@@ -1,7 +1,12 @@
 package com.example;
 
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -10,7 +15,6 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -22,9 +26,15 @@ public class ScytheEntity extends Projectile {
     private static final float SPIN_DAMAGE = 6.0F; // 3 hearts
     private static final int OUTBOUND_TICKS = 14;
     private static final int MAX_TICKS = 60;
+    private static final double THROW_SWEEP_XZ = 0.625D; // 0.75 + (0.625 * 2) = 2.0 blocks wide
+    private static final double THROW_SWEEP_Y = 0.35D;   // 0.40 + (0.35 * 2) = 1.1 blocks tall
+    private static final double PULL_FRACTION = 0.2D;    // 1/5 of the distance back toward owner
+    private static final double MAX_PULL_SPEED = 0.6D;
+
+    private static final EntityDataAccessor<ItemStack> DATA_STACK =
+            SynchedEntityData.defineId(ScytheEntity.class, EntityDataSerializers.ITEM_STACK);
 
     private final Set<UUID> hitEntities = new HashSet<>();
-    private ItemStack renderStack = new ItemStack(SoulScytheMod.SCYTHE_ITEM);
     private int returnSlot = 0;
     private boolean returning = false;
 
@@ -36,25 +46,43 @@ public class ScytheEntity extends Projectile {
         super(SoulScytheMod.SCYTHE_ENTITY, level);
         setOwner(owner);
         setPos(owner.getX(), owner.getEyeY() - 0.15D, owner.getZ());
-        this.renderStack = stack.copy();
+        this.entityData.set(DATA_STACK, stack.copy());
         this.returnSlot = returnSlot;
     }
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        builder.define(DATA_STACK, new ItemStack(SoulScytheMod.SCYTHE_ITEM));
     }
 
     public ItemStack getRenderStack() {
-        return renderStack;
+        return this.entityData.get(DATA_STACK);
+    }
+
+    private void startReturning() {
+        if (!returning) {
+            returning = true;
+        }
     }
 
     private void returnToInventory(Entity owner) {
+        ItemStack stack = getRenderStack().copy();
         if (owner instanceof Player player) {
             if (player.getInventory().getItem(returnSlot).isEmpty()) {
-                player.getInventory().setItem(returnSlot, renderStack);
-            } else if (!player.getInventory().add(renderStack)) {
-                player.drop(renderStack, false);
+                player.getInventory().setItem(returnSlot, stack);
+            } else if (!player.getInventory().add(stack)) {
+                player.drop(stack, false);
             }
+            level().playSound(
+                    null,
+                    player.getX(),
+                    player.getY(),
+                    player.getZ(),
+                    SoundEvents.ITEM_PICKUP,
+                    SoundSource.PLAYERS,
+                    0.6F,
+                    1.2F
+            );
         }
         discard();
     }
@@ -74,7 +102,7 @@ public class ScytheEntity extends Projectile {
         }
 
         if (tickCount >= OUTBOUND_TICKS) {
-            returning = true;
+            startReturning();
         }
 
         if (returning && owner != null) {
@@ -88,15 +116,36 @@ public class ScytheEntity extends Projectile {
 
         HitResult hit = ProjectileUtil.getHitResultOnMoveVector(this, this::canHitEntity);
         if (hit.getType() == HitResult.Type.BLOCK && !returning) {
-            returning = true;
-        } else if (hit instanceof EntityHitResult entityHit && level() instanceof ServerLevel serverLevel) {
-            Entity target = entityHit.getEntity();
-            if (target != owner && hitEntities.add(target.getUUID())) {
-                target.hurtServer(serverLevel, damageSources().thrown(this, owner), SPIN_DAMAGE);
+            startReturning();
+        }
+
+        if (level() instanceof ServerLevel serverLevel) {
+            var sweepBox = getBoundingBox()
+                    .expandTowards(getDeltaMovement())
+                    .inflate(THROW_SWEEP_XZ, THROW_SWEEP_Y, THROW_SWEEP_XZ);
+            for (Entity target : serverLevel.getEntities(this, sweepBox, this::canHitEntity)) {
+                if (target != owner && hitEntities.add(target.getUUID())) {
+                    target.hurtServer(serverLevel, damageSources().thrown(this, owner), SPIN_DAMAGE);
+                    if (owner != null && target instanceof LivingEntity living) {
+                        Vec3 toOwner = owner.position().subtract(living.position());
+                        if (toOwner.lengthSqr() > 1.0E-4D) {
+                            Vec3 pull = toOwner.scale(PULL_FRACTION);
+                            if (pull.length() > MAX_PULL_SPEED) {
+                                pull = pull.normalize().scale(MAX_PULL_SPEED);
+                            }
+                            living.setDeltaMovement(living.getDeltaMovement().add(pull.x, Math.min(pull.y, 0.15D), pull.z));
+                            living.hurtMarked = true;
+                        }
+                    }
+                }
             }
         }
 
         Vec3 motion = getDeltaMovement();
         setPos(getX() + motion.x, getY() + motion.y, getZ() + motion.z);
+
+        if (level() instanceof ServerLevel serverLevel) {
+            serverLevel.sendParticles(ParticleTypes.SOUL, getX(), getY(), getZ(), 1, 0.08D, 0.08D, 0.08D, 0.01D);
+        }
     }
 }
