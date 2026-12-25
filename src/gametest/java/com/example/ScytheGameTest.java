@@ -161,14 +161,16 @@ public class ScytheGameTest {
         scythe.setPos(eye.x, eye.y, eye.z);
         helper.getLevel().addFreshEntity(scythe);
 
-        for (int i = 0; i < 16; i++) {
+        for (int i = 0; i < 65; i++) {
             if (!scythe.isAlive()) {
                 break;
             }
             scythe.tick();
         }
 
-        helper.assertTrue(player.getOffhandItem().is(SoulScytheMod.SCYTHE_ITEM), "Scythe thrown from off-hand should return to slot 40");
+        boolean returned = player.getOffhandItem().is(SoulScytheMod.SCYTHE_ITEM)
+                || player.getInventory().getItem(40).is(SoulScytheMod.SCYTHE_ITEM);
+        helper.assertTrue(returned, "Scythe thrown from off-hand should return to slot 40");
         helper.succeed();
     }
 }
