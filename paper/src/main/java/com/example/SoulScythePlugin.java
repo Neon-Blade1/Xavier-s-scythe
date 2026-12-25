@@ -8,15 +8,18 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.*;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.inventory.PrepareAnvilEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.*;
 import org.bukkit.inventory.meta.Damageable;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -31,6 +34,19 @@ import org.joml.Vector3f;
 import java.util.*;
 
 public final class SoulScythePlugin extends JavaPlugin implements Listener {
+    private static final Set<Enchantment> ALLOWED_ENCHANTS = Set.of(
+            Enchantment.SHARPNESS,
+            Enchantment.SMITE,
+            Enchantment.BANE_OF_ARTHROPODS,
+            Enchantment.KNOCKBACK,
+            Enchantment.LOOTING,
+            Enchantment.FIRE_ASPECT,
+            Enchantment.SWEEPING_EDGE,
+            Enchantment.UNBREAKING,
+            Enchantment.MENDING,
+            Enchantment.VANISHING_CURSE
+    );
+
     private NamespacedKey scytheKey, damageKey, speedKey, recipeKey, modelKey;
     private final Map<UUID, ItemDisplay> backDisplays = new HashMap<>();
 
@@ -81,6 +97,42 @@ public final class SoulScythePlugin extends JavaPlugin implements Listener {
 
     private boolean isScythe(ItemStack s) {
         return s != null && !s.getType().isAir() && s.hasItemMeta() && s.getItemMeta().getPersistentDataContainer().has(scytheKey, PersistentDataType.BYTE);
+    }
+
+    @EventHandler
+    public void onAnvil(PrepareAnvilEvent e) {
+        AnvilInventory inv = e.getInventory();
+        ItemStack first = inv.getFirstItem();
+        ItemStack second = inv.getSecondItem();
+        if (!isScythe(first) || second == null || second.getType().isAir()) return;
+
+        Map<Enchantment, Integer> incoming = second.getItemMeta() instanceof EnchantmentStorageMeta book
+                ? book.getStoredEnchants()
+                : second.getEnchantments();
+        if (incoming.isEmpty()) return;
+
+        ItemStack out = first.clone();
+        boolean changed = false;
+        int cost = 0;
+
+        for (Map.Entry<Enchantment, Integer> entry : incoming.entrySet()) {
+            Enchantment ench = entry.getKey();
+            if (!ALLOWED_ENCHANTS.contains(ench)) continue;
+
+            int cur = out.getEnchantmentLevel(ench);
+            int add = entry.getValue();
+            int next = (cur == add) ? Math.min(cur + 1, ench.getMaxLevel()) : Math.max(cur, add);
+            if (next > cur) {
+                out.addUnsafeEnchantment(ench, next);
+                cost += Math.max(1, next);
+                changed = true;
+            }
+        }
+
+        if (changed) {
+            e.setResult(out);
+            e.getView().setRepairCost(Math.max(1, cost));
+        }
     }
 
     private void tickBuffs(Player p) {
@@ -163,59 +215,3 @@ public final class SoulScythePlugin extends JavaPlugin implements Listener {
         w.playSound(start, Sound.ITEM_TRIDENT_THROW, 0.9F, 0.9F);
         Set<UUID> hit = new HashSet<>();
         new BukkitRunnable() {
-            int ticks = 0; boolean ret = false; Vector vel = dir.clone();
-            @Override public void run() {
-                ticks++;
-                if (!proj.isValid() || !p.isOnline() || p.isDead()) { giveBack(p, proj.getLocation(), copy, slot); proj.remove(); cancel(); return; }
-                Location cur = proj.getLocation();
-                if (ticks >= 14 || cur.getBlock().getType().isSolid()) ret = true;
-                if (ret) {
-                    Vector to = p.getEyeLocation().toVector().subtract(cur.toVector());
-                    if (to.length() <= 1.35 || ticks >= 60) { giveBack(p, cur, copy, slot); proj.remove(); cancel(); return; }
-                    vel = to.normalize().multiply(1.15);
-                }
-                Location nxt = cur.clone().add(vel);
-                proj.teleport(nxt);
-                proj.setTransformation(new Transformation(new Vector3f(), new AxisAngle4f((float) Math.toRadians(90), 1, 0, 0), new Vector3f(1.35F), new AxisAngle4f((float) Math.toRadians(ticks * 42F), 0, 0, 1)));
-                w.spawnParticle(Particle.SOUL, nxt, 1, 0.05, 0.05, 0.05, 0);
-                if (ticks % 6 == 1) w.playSound(nxt, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.45F, 1.35F);
-                for (Entity n : w.getNearbyEntities(nxt, 1.0, 0.55, 1.0)) {
-                    if (!(n instanceof LivingEntity t) || t.getUniqueId().equals(p.getUniqueId()) || !hit.add(t.getUniqueId())) continue;
-                    t.damage(6.0, p);
-                    t.setFireTicks(60);
-                    if (t.isDead()) {
-                        w.spawnParticle(Particle.LARGE_SMOKE, t.getLocation().add(0, 0.9, 0), 10, 0.25, 0.25, 0.25, 0.02);
-                        if (!p.isDead()) p.setHealth(Math.min(p.getAttribute(Attribute.MAX_HEALTH).getValue(), p.getHealth() + 2.0));
-                    } else {
-                        Vector pull = p.getLocation().toVector().subtract(t.getLocation().toVector()).multiply(0.2);
-                        if (pull.length() > 0.6) pull = pull.normalize().multiply(0.6);
-                        pull.setY(Math.min(pull.getY(), 0.15));
-                        t.setVelocity(pull);
-                        stunUndead(t);
-                    }
-                }
-            }
-        }.runTaskTimer(this, 1L, 1L);
-    }
-
-    private void giveBack(Player p, Location loc, ItemStack s, int slot) {
-        if (!p.isOnline() || p.isDead()) { loc.getWorld().dropItemNaturally(loc, s); return; }
-        PlayerInventory inv = p.getInventory();
-        ItemStack ex = slot == 40 ? inv.getItemInOffHand() : inv.getItem(slot);
-        if (ex == null || ex.getType().isAir()) { if (slot == 40) inv.setItemInOffHand(s); else inv.setItem(slot, s); }
-        else inv.addItem(s).values().forEach(i -> p.getWorld().dropItemNaturally(p.getLocation(), i));
-        p.getWorld().playSound(p.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.6F, 1.2F);
-    }
-
-    @EventHandler
-    public void onQuit(PlayerQuitEvent e) {
-        ItemDisplay d = backDisplays.remove(e.getPlayer().getUniqueId());
-        if (d != null && d.isValid()) d.remove();
-    }
-
-    @Override
-    public boolean onCommand(CommandSender sender, Command cmd, String label, String... args) {
-        if (sender instanceof Player p && p.hasPermission("soulscythe.give")) { p.getInventory().addItem(createScythe()); return true; }
-        return false;
-    }
-}
