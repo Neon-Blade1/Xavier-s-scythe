@@ -35,7 +35,6 @@ import org.joml.Vector3f;
 import java.util.*;
 
 public final class SoulScythePlugin extends JavaPlugin implements Listener {
-    private static final long SONIC_COOLDOWN_MS = 35_000L;
     private static final Set<Enchantment> ALLOWED_ENCHANTS = Set.of(
             Enchantment.SHARPNESS,
             Enchantment.SMITE,
@@ -51,7 +50,6 @@ public final class SoulScythePlugin extends JavaPlugin implements Listener {
 
     private NamespacedKey scytheKey, damageKey, speedKey, recipeKey, modelKey;
     private final Map<UUID, ItemDisplay> backDisplays = new HashMap<>();
-    private final Map<UUID, Long> sonicCooldowns = new HashMap<>();
 
     @Override
     public void onEnable() {
@@ -188,35 +186,33 @@ public final class SoulScythePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    private void triggerSonicBoom(Player p) {
-        long now = System.currentTimeMillis();
-        long readyAt = sonicCooldowns.getOrDefault(p.getUniqueId(), 0L);
-        if (now < readyAt) {
-            long secsLeft = (readyAt - now + 999L) / 1000L;
-            p.sendActionBar(Component.text("Sonic Boom recharging: " + secsLeft + "s", NamedTextColor.DARK_AQUA));
-            return;
+    @EventHandler
+    public void onHit(EntityDamageByEntityEvent e) {
+        if (!(e.getDamager() instanceof Player p) || !(e.getEntity() instanceof LivingEntity t) || !isScythe(p.getInventory().getItemInMainHand())) return;
+        if (p.getFallDistance() > 0 && !p.isOnGround() && !p.isClimbing() && !p.isInWater() && !p.isInsideVehicle() && !p.isSprinting()) e.setDamage(e.getDamage() + 1.5);
+        Bukkit.getScheduler().runTask(this, () -> stunUndead(t));
+    }
+
+    @EventHandler
+    public void onThrow(PlayerInteractEvent e) {
+        if ((e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK) || (e.getHand() != EquipmentSlot.HAND && e.getHand() != EquipmentSlot.OFF_HAND)) return;
+        Player p = e.getPlayer();
+        PlayerInventory inv = p.getInventory();
+        boolean off = e.getHand() == EquipmentSlot.OFF_HAND;
+        ItemStack held = off ? inv.getItemInOffHand() : inv.getItemInMainHand();
+        if (!isScythe(held) || p.hasCooldown(held.getType())) return;
+        e.setCancelled(true);
+        int slot = off ? 40 : inv.getHeldItemSlot();
+        ItemStack copy = held.clone();
+        if (off) inv.setItemInOffHand(null); else inv.setItemInMainHand(null);
+        if (copy.getItemMeta() instanceof Damageable dmg) {
+            int next = dmg.getDamage() + 1;
+            if (next >= (dmg.hasMaxDamage() ? dmg.getMaxDamage() : 2031)) return;
+            dmg.setDamage(next);
+            copy.setItemMeta(dmg);
         }
-
-        sonicCooldowns.put(p.getUniqueId(), now + SONIC_COOLDOWN_MS);
+        p.setCooldown(copy.getType(), 100);
         World w = p.getWorld();
-        Location chargeLoc = p.getLocation().add(0, 1.35, 0);
-        w.playSound(chargeLoc, Sound.ENTITY_WARDEN_SONIC_CHARGE, 2.0F, 1.0F);
-        w.spawnParticle(Particle.SCULK_CHARGE_POP, chargeLoc, 18, 0.35, 0.35, 0.35, 0.04);
-
-        new BukkitRunnable() {
-            @Override
-            public void run() {
-                if (!p.isOnline() || p.isDead()) return;
-
-                World world = p.getWorld();
-                Location origin = p.getEyeLocation().subtract(0, 0.25, 0);
-                Vector dir = origin.getDirection().normalize();
-                world.playSound(origin, Sound.ENTITY_WARDEN_SONIC_BOOM, 3.0F, 1.0F);
-
-                Set<UUID> hit = new HashSet<>();
-                for (double dist = 1.5; dist <= 22.0; dist += 1.0) {
-                    Location point = origin.clone().add(dir.clone().multiply(dist));
-                    world.spawnParticle(Particle.SONIC_BOOM, point, 1, 0, 0, 0, 0);
-
-                    for (Entity nearby : world.getNearbyEntities(point, 1.35, 1.35, 1.35)) {
-                        if (!(nearby instanceof LivingEntity target)
+        Location start = p.getEyeLocation().subtract(0, 0.15, 0);
+        Vector dir = start.getDirection().normalize().multiply(1.35);
+        ItemDisplay proj = w.spawn(start, ItemDisplay.class, d -> {
