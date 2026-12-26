@@ -2,7 +2,7 @@ name: SoulScythe
 version: '1.0.0'
 main: com.example.SoulScythePlugin
 api-version: '1.21'
-description: Xavier's Scythe and Sculkified Crossbow combined plugin
+description: Xavier's Scythe and Sculkified Crossbow plugin
 commands:
   givescythe:
     description: Gives Xavier's Scythe
