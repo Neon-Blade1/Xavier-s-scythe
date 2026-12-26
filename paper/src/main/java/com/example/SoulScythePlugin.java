@@ -1,5 +1,6 @@
 package com.example;
 
+import com.example.sculkcrossbow.SculkCrossbowListener;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -64,6 +65,13 @@ public final class SoulScythePlugin extends JavaPlugin implements Listener {
         r.setIngredient('/', Material.STICK);
         Bukkit.addRecipe(r);
         Bukkit.getPluginManager().registerEvents(this, this);
+
+        SculkCrossbowListener crossbow = new SculkCrossbowListener(this);
+        Bukkit.getPluginManager().registerEvents(crossbow, this);
+        if (getCommand("givesculkcrossbow") != null) {
+            getCommand("givesculkcrossbow").setExecutor(crossbow);
+        }
+
         new BukkitRunnable() {
             @Override public void run() {
                 for (Player p : Bukkit.getOnlinePlayers()) {
@@ -208,10 +216,3 @@ public final class SoulScythePlugin extends JavaPlugin implements Listener {
         Vector dir = start.getDirection().normalize().multiply(1.35);
         ItemDisplay proj = w.spawn(start, ItemDisplay.class, d -> {
             d.setItemStack(copy.clone());
-            d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
-            d.setBillboard(Display.Billboard.FIXED);
-            d.setPersistent(false);
-        });
-        w.playSound(start, Sound.ITEM_TRIDENT_THROW, 0.9F, 0.9F);
-        Set<UUID> hit = new HashSet<>();
-        new BukkitRunnable() {

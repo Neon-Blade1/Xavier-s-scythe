@@ -2,4 +2,11 @@ name: SoulScythe
 version: '1.0.0'
 main: com.example.SoulScythePlugin
 api-version: '1.21'
-description: Xavier's Scythe boomerang, held 25%-infected buffs, and back sheath plugin
+description: Xavier's Scythe and Sculkified Crossbow combined plugin
+commands:
+  givescythe:
+    description: Gives Xavier's Scythe
+    permission: soulscythe.give
+  givesculkcrossbow:
+    description: Gives the Sculkified Crossbow
+    permission: sculkcrossbow.give
